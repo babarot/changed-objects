@@ -247,7 +247,6 @@ func TestCLIErrors(t *testing.T) {
 // a Skip that names the known bug; remove it when the bug is fixed.
 
 func TestCLIDirArgumentsMatchEither(t *testing.T) {
-	t.Skip("known bug: several directory arguments are ANDed, so they match nothing")
 	r := newScenario(t)
 	out, err := runCLI(t, r, ".", "foo", "a")
 	if err != nil {
@@ -261,7 +260,6 @@ func TestCLIDirArgumentsMatchEither(t *testing.T) {
 }
 
 func TestCLIDirArgumentMatchesWholeComponents(t *testing.T) {
-	t.Skip("known bug: a directory argument is matched as a string prefix, so foo matches foobar/")
 	r := newScenario(t)
 	out, err := runCLI(t, r, ".", "foo")
 	if err != nil {
@@ -275,7 +273,6 @@ func TestCLIDirArgumentMatchesWholeComponents(t *testing.T) {
 }
 
 func TestCLIIgnoreMatchesFilePath(t *testing.T) {
-	t.Skip("known bug: --ignore is matched only against the parent directory, not the file path")
 	r := newScenario(t)
 	all, err := runCLI(t, r, ".")
 	if err != nil {
@@ -298,11 +295,23 @@ func TestCLIIgnoreMatchesFilePath(t *testing.T) {
 }
 
 func TestCLIInvalidIgnorePatternIsError(t *testing.T) {
-	t.Skip("known bug: an invalid --ignore pattern silently drops every change")
 	r := newScenario(t)
 	out, err := runCLI(t, r, ".", "--ignore", "[")
 	if err == nil {
 		t.Fatalf("expected an error, got output %q", out)
+	}
+}
+
+func TestCLIInvalidGroupByAndRootMarkerPatternIsError(t *testing.T) {
+	for _, args := range [][]string{{"--group-by", "["}, {"--root-marker", "["}} {
+		r := newScenario(t)
+		out, err := runCLI(t, r, ".", args...)
+		if err == nil {
+			t.Fatalf("%v: expected an error, got output %q", args, out)
+		}
+		if !strings.Contains(err.Error(), args[0]) || !strings.Contains(err.Error(), `"["`) {
+			t.Errorf("%v: error %q should name the flag and the pattern", args, err)
+		}
 	}
 }
 
@@ -343,7 +352,6 @@ func TestCLIFromSubdirectory(t *testing.T) {
 }
 
 func TestCLIDuplicateTypeListsFilesOnce(t *testing.T) {
-	t.Skip("known bug: a repeated --type lists each file once per repetition")
 	r := newScenario(t)
 	once, err := runCLI(t, r, ".", "--type", "added")
 	if err != nil {
