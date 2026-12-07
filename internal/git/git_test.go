@@ -240,12 +240,12 @@ func TestGetCurrentBranch(t *testing.T) {
 	}
 	cfg.repo = repo
 
-	branch, err := cfg.getCurrentBranch()
+	branch, err := cfg.headBranchName()
 	if err != nil {
-		t.Fatalf("getCurrentBranch: %v", err)
+		t.Fatalf("headBranchName: %v", err)
 	}
 	if branch != "main" {
-		t.Errorf("getCurrentBranch() = %q, want %q", branch, "main")
+		t.Errorf("headBranchName() = %q, want %q", branch, "main")
 	}
 }
 
@@ -304,13 +304,11 @@ type mockRepo struct {
 	mergeBaseErr error
 	defaultBr    string
 	defaultBrErr error
-	headBranch   string
-	headBrErr    error
 	changes      []Change
 	changesErr   error
 }
 
-func (m *mockRepo) getCurrentBranch() (string, error) { return m.branch, m.branchErr }
+func (m *mockRepo) headBranchName() (string, error) { return m.branch, m.branchErr }
 func (m *mockRepo) currentCommit() (*object.Commit, error) {
 	return m.current, m.currentErr
 }
@@ -329,7 +327,6 @@ func (m *mockRepo) mergeBaseCommit(_, _ string) (*object.Commit, error) {
 	return m.mergeBaseCmt, m.mergeBaseErr
 }
 func (m *mockRepo) getDefaultBranch() (string, error) { return m.defaultBr, m.defaultBrErr }
-func (m *mockRepo) headBranchName() (string, error)   { return m.headBranch, m.headBrErr }
 func (m *mockRepo) getChanges(_, _ *object.Commit) ([]Change, error) {
 	return m.changes, m.changesErr
 }
@@ -421,7 +418,6 @@ func TestResolveChanges_WithMergeBase(t *testing.T) {
 		branch:       "main",
 		previous:     dummyCommitA,
 		current:      dummyCommitB,
-		headBranch:   "main",
 		mergeBaseCmt: dummyCommitC,
 		changes:      want,
 	}
@@ -442,7 +438,6 @@ func TestResolveChanges_MergeBaseNilKeepsOriginal(t *testing.T) {
 		branch:       "main",
 		previous:     dummyCommitA,
 		current:      dummyCommitB,
-		headBranch:   "main",
 		mergeBaseCmt: nil, // merge-base returns nil → keeps previous base
 		changes:      want,
 	}
@@ -462,7 +457,6 @@ func TestResolveChanges_MergeBaseError(t *testing.T) {
 		branch:       "main",
 		previous:     dummyCommitA,
 		current:      dummyCommitB,
-		headBranch:   "main",
 		mergeBaseErr: errors.New("merge-base failed"),
 	}
 
@@ -475,27 +469,12 @@ func TestResolveChanges_MergeBaseError(t *testing.T) {
 func TestResolveChanges_HeadBranchNameError(t *testing.T) {
 	t.Parallel()
 	m := &mockRepo{
-		branch:    "main",
-		previous:  dummyCommitA,
-		current:   dummyCommitB,
-		headBrErr: errors.New("detached HEAD"),
-	}
-
-	_, err := resolveChanges("main", "origin/main", m)
-	if err == nil {
-		t.Fatal("expected error when headBranchName fails")
-	}
-}
-
-func TestResolveChanges_GetCurrentBranchError(t *testing.T) {
-	t.Parallel()
-	m := &mockRepo{
 		branchErr: errors.New("branch error"),
 	}
 
 	_, err := resolveChanges("main", "", m)
 	if err == nil {
-		t.Fatal("expected error when getCurrentBranch fails")
+		t.Fatal("expected error when headBranchName fails")
 	}
 }
 
@@ -537,5 +516,22 @@ func TestResolveChanges_CurrentCommitError(t *testing.T) {
 	_, err := resolveChanges("main", "", m)
 	if err == nil {
 		t.Fatal("expected error when currentCommit fails")
+	}
+}
+
+func TestResolveChanges_FallbackRefMissing(t *testing.T) {
+	t.Parallel()
+	// Neither origin/main nor the ref origin/HEAD points at resolves: there is
+	// no base, so getChanges must not be reached.
+	m := &mockRepo{
+		branch:    "feature/none",
+		defaultBr: "origin/HEAD",
+		current:   dummyCommitB,
+		changes:   []Change{{Path: "x.tf", Type: Addition}},
+	}
+
+	got, err := resolveChanges("main", "", m)
+	if err == nil {
+		t.Fatalf("expected error when no base commit resolves, got %+v", got)
 	}
 }

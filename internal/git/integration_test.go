@@ -3,6 +3,7 @@ package git
 import (
 	"cmp"
 	"slices"
+	"strings"
 	"testing"
 
 	gocmp "github.com/google/go-cmp/cmp"
@@ -68,7 +69,6 @@ func TestIntegration_FeatureBranchDiffsAgainstOriginMain(t *testing.T) {
 // example after a fast-forward merge of the feature into local main. The
 // feature branch is still a feature branch, so the diff is against origin/main.
 func TestIntegration_LocalMainAtFeatureCommit(t *testing.T) {
-	t.Skip("known bug: the current branch is found by matching commit hashes, so a branch at the same commit as main is taken for main")
 	t.Parallel()
 	r := gittest.New(t)
 	r.Write(map[string]string{"base.txt": "base"})
@@ -183,8 +183,14 @@ func TestIntegration_NoRemote(t *testing.T) {
 	r.Commit("f1")
 	r.Git("remote", "remove", "origin")
 
-	if _, err := Open(Config{Path: r.Dir, DefaultBranch: "main"}); err == nil {
-		t.Error("Open() error = nil, want an error")
+	_, err := Open(Config{Path: r.Dir, DefaultBranch: "main"})
+	if err == nil {
+		t.Fatal("Open() error = nil, want an error")
+	}
+	for _, want := range []string{"refs/remotes/origin/main", "refs/remotes/origin/HEAD", "--default-branch"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("Open() error = %q, want it to mention %q", err, want)
+		}
 	}
 }
 
@@ -197,8 +203,12 @@ func TestIntegration_SingleCommitOnMain(t *testing.T) {
 
 	// NOTE: a root commit has every file as an addition, so an empty-tree
 	// base would be a more useful answer than an error.
-	if _, err := Open(Config{Path: r.Dir, DefaultBranch: "main"}); err == nil {
-		t.Error("Open() error = nil, want an error")
+	_, err := Open(Config{Path: r.Dir, DefaultBranch: "main"})
+	if err == nil {
+		t.Fatal("Open() error = nil, want an error")
+	}
+	if want := "has no parent commit to compare with"; !strings.Contains(err.Error(), want) {
+		t.Errorf("Open() error = %q, want it to contain %q", err, want)
 	}
 }
 
