@@ -97,9 +97,9 @@ func decode(t *testing.T, out string) map[string]any {
 
 // sortDirs sorts the dirs by path. Their order comes from map iteration, so it
 // differs from run to run. The files in each dir keep their order.
-// sortDirs sorts dirs by path, and the files of each dir by path: both come
-// from map iteration today (with --root-marker, several parent directories
-// fold into one dir in no fixed order)
+// sortDirs sorts dirs by path, and the files of each dir by path. The CLI
+// sorts both itself (TestCLIDirsSortedByPath checks it); sorting here keeps
+// the golden comparison about content
 func sortDirs(v map[string]any) {
 	dirs, ok := v["dirs"].([]any)
 	if !ok {
