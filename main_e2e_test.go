@@ -311,6 +311,9 @@ func TestCLIErrors(t *testing.T) {
 		{[]string{"--base-branch", "nope"}, "refs/remotes/origin/nope does not exist"},
 		{[]string{"--base", "nope"}, `"nope" does not resolve to a commit`},
 		{[]string{"--merge-base=origin/main"}, "merge-base"},
+		// v0.3 took a value; written with a space, the value would be a path
+		{[]string{"--merge-base", "origin/main"}, "--merge-base needs --base"},
+		{[]string{"--merge-base"}, "--merge-base needs --base"},
 		{[]string{"--dir-exist", "true"}, "unknown flag"},
 	}
 	for _, tt := range cases {
