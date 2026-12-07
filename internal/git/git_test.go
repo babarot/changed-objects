@@ -310,7 +310,7 @@ type mockRepo struct {
 	changesErr   error
 }
 
-func (m *mockRepo) getCurrentBranch() (string, error)  { return m.branch, m.branchErr }
+func (m *mockRepo) getCurrentBranch() (string, error) { return m.branch, m.branchErr }
 func (m *mockRepo) currentCommit() (*object.Commit, error) {
 	return m.current, m.currentErr
 }
@@ -475,9 +475,9 @@ func TestResolveChanges_MergeBaseError(t *testing.T) {
 func TestResolveChanges_HeadBranchNameError(t *testing.T) {
 	t.Parallel()
 	m := &mockRepo{
-		branch:   "main",
-		previous: dummyCommitA,
-		current:  dummyCommitB,
+		branch:    "main",
+		previous:  dummyCommitA,
+		current:   dummyCommitB,
 		headBrErr: errors.New("detached HEAD"),
 	}
 

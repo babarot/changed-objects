@@ -30,9 +30,9 @@ func TestIsValidLogLevel(t *testing.T) {
 
 func TestLogLevel(t *testing.T) {
 	cases := []struct {
-		name    string
-		envVal  string
-		want    string
+		name   string
+		envVal string
+		want   string
 	}{
 		{"empty env returns empty", "", ""},
 		{"valid level uppercased", "info", "INFO"},
