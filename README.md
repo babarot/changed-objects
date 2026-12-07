@@ -7,10 +7,11 @@ changed-objects lists the files a Git branch changes, and the directories they a
 
 It is made for CI in a repository that holds many things to deploy, such as Terraform root modules, Kubernetes manifests or services: find the directories a pull request touches, and run the jobs for those directories only.
 
-- Compares HEAD with the commit a pull request would be compared with, without being told which: `origin/main` on a branch, the previous commit on main
-- Tells added, modified and deleted files apart, and whether each directory still exists, so a deleted directory can be handled as one
+- Compares HEAD with the commit a pull request would be compared with, without being told which: the merge base with `origin/main` on a branch, the previous commit on main
+- Tells whether each directory was added, modified or deleted, judging from the two commits alone, so a deleted Terraform root module can be destroyed rather than planned
 - Groups the files into the directories you deploy from, by a glob pattern or by a file that marks them (`*.tf`)
-- Filters by directory, by glob pattern and by the type of change
+- Detects renamed files
+- Filters by path, by glob pattern, by the type of change and by the status of the directory
 
 ## Installation
 
@@ -28,104 +29,144 @@ Or install it with Go:
 $ go install github.com/babarot/changed-objects@latest
 ```
 
+It runs `git`, version 2.15 or later.
+
 ## Usage
 
-Run it at the root of a Git repository. On a branch, it prints what the branch changes against `origin/main`:
+Run it anywhere in a Git repository. On a branch, it prints what the branch changes:
 
 ```console
 $ changed-objects | jq -c '.files[] | [.path, .type]'
 ["docs/usage.md","modified"]
 ["legacy/old.sh","deleted"]
-["terraform/envs/dev/outputs.tf","added"]
-["terraform/envs/prod/files/policy.json","modified"]
+["terraform/envs/dev/main.tf","deleted"]
+["terraform/envs/dev/outputs.tf","deleted"]
+["terraform/envs/prod/files/policy.json","deleted"]
 ["terraform/envs/prod/main.tf","modified"]
+["terraform/envs/qa/main.tf","added"]
+["terraform/envs/stg/main.tf","renamed"]
+["terraform/envs/stg/stg.tf","renamed"]
+["terraform/modules/vpc/main.tf","modified"]
 ```
 
-The same changes, by directory:
+The Terraform root modules under `terraform/` that the branch touches, leaving out the shared modules:
 
 ```console
-$ changed-objects | jq -c '.dirs[] | {path, exist, files: [.files[].name]}'
-{"path":"docs","exist":true,"files":["usage.md"]}
-{"path":"legacy","exist":false,"files":["old.sh"]}
-{"path":"terraform/envs/dev","exist":true,"files":["outputs.tf"]}
-{"path":"terraform/envs/prod","exist":true,"files":["main.tf"]}
-{"path":"terraform/envs/prod/files","exist":true,"files":["policy.json"]}
+$ changed-objects --root-marker '*.tf' --exclude 'terraform/modules/**' terraform | jq -c '.dirs[] | {path, status}'
+{"path":"terraform/envs/dev","status":"deleted"}
+{"path":"terraform/envs/prod","status":"modified"}
+{"path":"terraform/envs/qa","status":"added"}
+{"path":"terraform/envs/stg","status":"modified"}
 ```
 
-To get the Terraform root modules under `terraform/` that a pull request touches and that still exist, as a list for a CI matrix:
+`dev` was deleted as a whole. `prod` only lost `prod/files/`, so it is still a root module and is modified. As lists for a CI matrix, one of the root modules to plan and one of those to destroy:
 
 ```console
-$ changed-objects --root-marker='*.tf' terraform | jq -c '[.dirs[] | select(.exist) | .path]'
-["terraform/envs/dev","terraform/envs/prod"]
+$ changed-objects --root-marker '*.tf' --exclude 'terraform/modules/**' --status added,modified terraform | jq -c '[.dirs[].path]'
+["terraform/envs/prod","terraform/envs/qa","terraform/envs/stg"]
+$ changed-objects --root-marker '*.tf' --exclude 'terraform/modules/**' --status deleted terraform | jq -c '[.dirs[].path]'
+["terraform/envs/dev"]
 ```
 
-### Which commit it compares with
+### Which commits it compares
 
-- On the default branch (`main`, or `--default-branch`), HEAD is compared with its parent. After a pull request is merged with a merge commit, that is everything the pull request brought in.
-- On any other branch, or with a detached HEAD as in a CI checkout, HEAD is compared with `origin/<default branch>`. When that ref is missing, the commit `origin/HEAD` points at is used instead.
-- With `--merge-base=<ref>`, HEAD is compared with the merge base of `<ref>` and HEAD. Use `--merge-base=origin/main` when main may have moved on since the branch was cut; without it, the commits main got since then show up as changes that undo them.
+The head is HEAD, or `--head <rev>`. The base is:
 
-It reads the commits from the local repository and fetches nothing, so `origin/<default branch>` must be fetched first. In GitHub Actions, check out with `fetch-depth: 0`.
+- With no `--base`, the merge base of `origin/<base branch>` and the head. The base branch is the one `origin/HEAD` points at, or `main`, or `--base-branch <name>`. The commits the base branch got after the branch was cut do not show up.
+- With no `--base`, when the head is already on the base branch (a push to main, or a commit of main checked out detached), the head's first parent. For a merge commit, that is what the pull request brought in. For the first commit of a repository, it is the empty tree, and `base` is `null` in the output.
+- `--base <rev>`: that commit as it is. Pass the commit before a push, for instance, to see all the commits the push brought in.
+- `--base <rev> --merge-base`: the merge base of that commit and the head. Pass the base commit of a pull request, for instance; changes the base branch got later do not show up.
+
+Compared with `origin/main` itself, the root module `sandbox` that main got after the branch was cut shows up as deleted. The default leaves it out:
+
+```console
+$ changed-objects --base origin/main terraform/envs | jq -c '.dirs[] | {path, status}'
+{"path":"terraform/envs/dev","status":"deleted"}
+{"path":"terraform/envs/prod","status":"modified"}
+{"path":"terraform/envs/prod/files","status":"deleted"}
+{"path":"terraform/envs/qa","status":"added"}
+{"path":"terraform/envs/sandbox","status":"deleted"}
+{"path":"terraform/envs/stg","status":"modified"}
+$ changed-objects terraform/envs | jq -c '.dirs[] | {path, status}'
+{"path":"terraform/envs/dev","status":"deleted"}
+{"path":"terraform/envs/prod","status":"modified"}
+{"path":"terraform/envs/prod/files","status":"deleted"}
+{"path":"terraform/envs/qa","status":"added"}
+{"path":"terraform/envs/stg","status":"modified"}
+```
+
+It reads the commits from the local repository and fetches nothing, so `origin/<base branch>` must be fetched first. A shallow clone that lacks the merge base or the parent is an error; in GitHub Actions, check out with `fetch-depth: 0`.
 
 ### Filtering
 
-- Arguments keep the changes under any of the directories given. A directory matches whole path components: `foo` matches `foo/a.txt` and `foo/bar/b.txt`, not `foobar/c.txt`.
-- `--type` keeps the changes of that type: `added`, `modified` or `deleted`. Repeat it to keep more than one.
-- `--ignore` drops the changes whose path, or whose directory, matches the glob pattern. Repeat it for more patterns.
-- `--dir-exist=true` keeps the changes whose directory still exists, and `--dir-exist=false` those whose directory is gone. It looks at the directory each file is directly in, before any grouping; to keep the grouped directories that still exist, select on their `exist` in the output instead, as above.
+- `PATH` arguments keep the paths that match any of them, or are below a directory that does. `terraform` keeps everything below it, and a pattern such as `terraform/*/prod` works too.
+- `--exclude <pattern>` drops the paths that match the pattern, or are below a directory that does. Repeat it for more patterns.
+- `--type <type>` keeps the paths of these types of change: `added`, `modified`, `deleted` or `renamed`. The new path of a rename also counts as added, and the old path as deleted, so `--type added,modified` keeps the new path and `--type deleted` the old one.
+- `--status <status>` keeps the directories with these statuses (see below): `added`, `modified` or `deleted`. It looks at the directories after grouping, and does not change `files`.
+
+`--type` and `--status` take a comma-separated list, and can be repeated.
 
 ```console
-$ changed-objects --ignore='**/*.md' --type=added --type=modified | jq -c '[.files[].path]'
-["terraform/envs/dev/outputs.tf","terraform/envs/prod/files/policy.json","terraform/envs/prod/main.tf"]
+$ changed-objects --type added,modified --exclude '**/*.md' | jq -c '[.files[].path]'
+["terraform/envs/prod/main.tf","terraform/envs/qa/main.tf","terraform/envs/stg/stg.tf","terraform/modules/vpc/main.tf"]
+$ changed-objects --type deleted | jq -c '[.files[].path]'
+["legacy/old.sh","terraform/envs/dev/main.tf","terraform/envs/dev/outputs.tf","terraform/envs/prod/files/policy.json","terraform/envs/stg/main.tf"]
 ```
 
-Patterns are glob patterns with `**`, as [doublestar](https://github.com/bmatcuk/doublestar) reads them. An invalid pattern is an error.
+Patterns are glob patterns with `**` and `{a,b}`, as [doublestar](https://github.com/bmatcuk/doublestar) reads them, matched against paths from the repository root. An invalid pattern is an error.
 
 ### Grouping into directories
 
-By default, `dirs` has one entry per directory a changed file is directly in. Two options group the files into the directories you deploy from instead:
+By default, `dirs` has one entry per directory a changed path is directly in. One of these groups the paths into the directories you deploy from instead:
 
-- `--group-by=<pattern>` puts each file into the shallowest directory containing it that matches the pattern. Files in no such directory are left out of `dirs`.
-- `--root-marker=<pattern>` puts each file into the nearest directory containing it, up to the repository root, that has a file matching the pattern. Files in no such directory are left out of `dirs`.
+- `--group-by <pattern>` puts each path into the shallowest directory above it that matches the pattern. The repository root is never one.
+- `--root-marker <pattern>` puts each path into the nearest directory above it, up to the repository root, that has a file matching the pattern. For a deleted path, and the old path of a rename, the marker is looked for in the base commit; for the others, in the head.
 
-With both, the files are grouped by `--group-by` first, and the marker is looked for from each group's directory upward.
+They cannot be used together. A path that goes into no directory is left out of `dirs`, and stays in `files`.
 
 ```console
-$ changed-objects --group-by='terraform/envs/*' | jq -c '.dirs[] | {path, files: [.files[].path]}'
-{"path":"terraform/envs/dev","files":["terraform/envs/dev/outputs.tf"]}
-{"path":"terraform/envs/prod","files":["terraform/envs/prod/files/policy.json","terraform/envs/prod/main.tf"]}
+$ changed-objects --group-by 'terraform/envs/*' | jq -c '.dirs[] | {path, status, files: [.files[].path]}'
+{"path":"terraform/envs/dev","status":"deleted","files":["terraform/envs/dev/main.tf","terraform/envs/dev/outputs.tf"]}
+{"path":"terraform/envs/prod","status":"modified","files":["terraform/envs/prod/files/policy.json","terraform/envs/prod/main.tf"]}
+{"path":"terraform/envs/qa","status":"added","files":["terraform/envs/qa/main.tf"]}
+{"path":"terraform/envs/stg","status":"modified","files":["terraform/envs/stg/main.tf","terraform/envs/stg/stg.tf"]}
 ```
 
-`files` always lists every change that passed the filters, grouped or not.
+The status of a directory comes from whether it is there in the base and in the head commit: `modified` if in both, `added` if in the head only, `deleted` if in the base only. With `--root-marker`, it is there when it has a file matching the marker, so a root module that loses its last `.tf` file is deleted even if other files are left. Otherwise, it is there when it has any file below it.
 
 ### Output
 
-```json
+```console
+$ changed-objects terraform/envs/stg | jq .
 {
+  "base": "dfc96b48a6fcac29a342061148497abe3c4f0b46",
+  "head": "1fa42092ea4c33f4b85b9d54691a26c19ce0b336",
   "files": [
     {
-      "name": "main.tf",
-      "path": "terraform/envs/prod/main.tf",
-      "type": "modified",
-      "parent_dir": {
-        "path": "terraform/envs/prod",
-        "exist": true
-      }
+      "path": "terraform/envs/stg/main.tf",
+      "type": "renamed",
+      "to": "terraform/envs/stg/stg.tf"
+    },
+    {
+      "path": "terraform/envs/stg/stg.tf",
+      "type": "renamed",
+      "from": "terraform/envs/stg/main.tf"
     }
   ],
   "dirs": [
     {
-      "path": "terraform/envs/prod",
-      "exist": true,
+      "path": "terraform/envs/stg",
+      "status": "modified",
       "files": [
         {
-          "name": "main.tf",
-          "path": "terraform/envs/prod/main.tf",
-          "type": "modified",
-          "parent_dir": {
-            "path": "terraform/envs/prod",
-            "exist": true
-          }
+          "path": "terraform/envs/stg/main.tf",
+          "type": "renamed",
+          "to": "terraform/envs/stg/stg.tf"
+        },
+        {
+          "path": "terraform/envs/stg/stg.tf",
+          "type": "renamed",
+          "from": "terraform/envs/stg/main.tf"
         }
       ]
     }
@@ -133,40 +174,75 @@ $ changed-objects --group-by='terraform/envs/*' | jq -c '.dirs[] | {path, files:
 }
 ```
 
-- Paths are relative to the repository root.
-- `type` is `added`, `modified` or `deleted`. A renamed file is a deletion of the old path and an addition of the new one.
-- `exist` tells whether the directory exists in the working tree.
-- `dirs` is sorted by path, and so are the files of each directory. With no changes, both `files` and `dirs` are empty arrays.
+- `base` and `head` are the commits compared. `base` is `null` for the empty tree.
+- `files` lists every path that passed the filters, grouped or not. `type` is `added`, `modified`, `deleted` or `renamed`. A rename is two entries: the old path with `to`, and the new path with `from`. A filter can keep one of them only.
+- `dirs[].files` lists the paths in that directory, in the same form.
+- Paths are relative to the repository root, wherever it is run from. Everything is sorted by path. With no changes, `files` and `dirs` are empty arrays and the exit code is 0.
 
 ### Options
 
 ```
 Usage:
-  changed-objects [OPTIONS]
+  changed-objects [OPTIONS] [PATH...]
 
 Application Options:
-  -v, --version                       Show version
-  -b, --default-branch=               Specify default branch name (default:
-                                      main)
-  -m, --merge-base=                   Specify a Git reference as good common
-                                      ancestors as possible for a merge
-      --type=[added|modified|deleted] Specify the type of changed objects
-      --ignore=                       Specify a pattern to skip when showing
-                                      changed objects
-      --group-by=                     Specify a pattern to make into one group
-                                      when showing changed objects
-      --dir-exist=[true|false|all]    Filter objects by state of dir existing
-                                      (default: all)
-      --root-marker=                  Specify a glob pattern of file that marks
-                                      the root directory (e.g. *.tf)
+      --base=REV                     Compare with this commit. Without it, the
+                                     merge base of origin/<base branch> and the
+                                     head, or the head's first parent when the
+                                     head is already on that branch
+      --merge-base                   Compare with the merge base of --base and
+                                     the head instead of --base itself. Needs
+                                     --base
+      --head=REV                     The commit to compare (default: HEAD)
+      --base-branch=NAME             The branch on origin to compare with when
+                                     --base is not given (default: the branch
+                                     origin/HEAD points at, or main)
+      --type=TYPE[,TYPE...]          Keep the paths of these types of change:
+                                     added, modified, deleted, renamed
+      --exclude=PATTERN              Drop the paths that match the pattern, or
+                                     are below a directory that does
+      --group-by=PATTERN             Group the paths into the shallowest
+                                     directory above them that matches the
+                                     pattern
+      --root-marker=PATTERN          Group the paths into the nearest directory
+                                     above them that has a file matching the
+                                     pattern (e.g. *.tf)
+      --status=STATUS[,STATUS...]    Keep the directories with these statuses:
+                                     added, modified, deleted
+  -C=DIR                             Run on the repository that contains DIR
+                                     (default: .)
+      --debug                        Print what is decided and the git commands
+                                     run to standard error
+  -v, --version                      Show the version
 
 Help Options:
-  -h, --help                          Show this help message
+  -h, --help                         Show this help message
+
+Arguments:
+  PATH:                              Keep the paths that match the pattern, or
+                                     are below a directory that does
 ```
 
-### Logging
+`--debug` prints which commits were chosen and why, and the git commands run, to standard error. The JSON on standard output is the same either way.
 
-Set `LOG` to `trace`, `debug`, `info`, `warn` or `error` to print logs to standard error, or also set `LOG_PATH` to append them to that file instead. The JSON on standard output is the same either way.
+### Migrating from v0.3
+
+v0.4 changes the flags and the output.
+
+| v0.3 | v0.4 |
+|---|---|
+| `--merge-base=origin/main` | Not needed: it is the default on a branch |
+| `--merge-base=<rev>` | `--base <rev> --merge-base`. `--merge-base` without `--base` is an error |
+| `--default-branch`, `-b` | `--base-branch` |
+| `--ignore` | `--exclude`, which also drops the paths below a matching directory |
+| `--dir-exist=true` | `--status added,modified` |
+| `--dir-exist=false` | `--status deleted` |
+| `--type=added --type=modified` | Works as it is, and so does `--type added,modified`. The new path of a rename is kept too, and `--type deleted` keeps the old path |
+| `--group-by` with `--root-marker` | An error. Use one of them |
+| `LOG`, `LOG_PATH` | `--debug` |
+| `.files[].name`, `.files[].parent_dir` | Gone. Take them from `path` |
+| `.dirs[].exist` | `.dirs[].status`, decided from the two commits rather than the working tree |
+| A rename as a deletion and an addition | `type: renamed`, with `from` on the new path and `to` on the old one |
 
 ## GitHub Actions
 
