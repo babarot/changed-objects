@@ -316,7 +316,6 @@ func TestCLIInvalidGroupByAndRootMarkerPatternIsError(t *testing.T) {
 }
 
 func TestCLIRootMarkerAtRepositoryRoot(t *testing.T) {
-	t.Skip("known bug: --root-marker never searches the repository root")
 	r := gittest.New(t)
 	r.Write(map[string]string{"versions.tf": "# versions\n", "README.md": "readme\n"})
 	r.Commit("initial")
@@ -367,7 +366,6 @@ func TestCLIDuplicateTypeListsFilesOnce(t *testing.T) {
 }
 
 func TestCLIDirsSortedByPath(t *testing.T) {
-	t.Skip("known bug: dirs and the files of a dir come from map iteration, so their order changes from run to run")
 	r := newScenario(t)
 	for _, args := range [][]string{nil, {"--root-marker", "*.tf"}} {
 		out, err := runCLI(t, r, ".", args...)

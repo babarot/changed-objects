@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -711,4 +712,111 @@ func TestOption_Validate(t *testing.T) {
 			}
 		})
 	}
+}
+
+func Test_findRootByMarker_repositoryRoot(t *testing.T) {
+	// Relative paths are resolved against the working directory, so this test
+	// must not run in parallel.
+	tmpDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(tmpDir, "app", "sub"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmpDir, "versions.tf"), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(tmpDir)
+
+	for _, dir := range []string{"app", "app/sub", "."} {
+		if got := findRootByMarker(dir, "*.tf"); got != "." {
+			t.Errorf("findRootByMarker(%q) = %q, want %q", dir, got, ".")
+		}
+	}
+	if got := findRootByMarker("app", "*.nope"); got != "" {
+		t.Errorf("findRootByMarker with no matching marker = %q, want empty", got)
+	}
+}
+
+func Test_getDirs_rootMarkerAtRepositoryRoot(t *testing.T) {
+	tmpDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(tmpDir, "app"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmpDir, "versions.tf"), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(tmpDir)
+
+	changes := []git.Change{{Path: "app/x.go", Type: git.Addition}}
+	dirs := newTestClient(changes, Option{RootMarker: "*.tf"}).getDirs(changes)
+	if len(dirs) != 1 || dirs[0].Path != "." || !dirs[0].Exist {
+		t.Errorf("got %+v, want one existing dir with path \".\"", dirs)
+	}
+}
+
+func Test_findDirWithPatterns_groupByDoesNotSeeRoot(t *testing.T) {
+	changes := []git.Change{
+		{Path: "a/x.go", Type: git.Addition},
+		{Path: "b/c/y.go", Type: git.Addition},
+	}
+	got := findDirWithPatterns(changes, []string{"*"})
+	want := map[string][]git.Change{
+		"a": {changes[0]},
+		"b": {changes[1]},
+	}
+	if diff := cmp.Diff(got, want); diff != "" {
+		t.Errorf("--group-by '*' (-got +want):\n%s", diff)
+	}
+}
+
+func Test_getDirs_sortedByPath(t *testing.T) {
+	tmpDir := t.TempDir()
+	marker := filepath.Join(tmpDir, "svc")
+	if err := os.MkdirAll(filepath.Join(marker, "a"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(marker, "main.tf"), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	var changes []git.Change
+	for _, d := range []string{"z", "m", "b", "q", "c", "x", "d"} {
+		for _, f := range []string{"3.go", "1.go", "2.go"} {
+			changes = append(changes, git.Change{Path: filepath.Join(tmpDir, d, f), Type: git.Addition})
+		}
+	}
+	// Several directories fold into one root.
+	for _, p := range []string{"a/z.tf", "a/b.tf", "m.tf", "a/c.tf"} {
+		changes = append(changes, git.Change{Path: filepath.Join(marker, p), Type: git.Addition})
+	}
+
+	check := func(t *testing.T, dirs []Dir) {
+		t.Helper()
+		paths := make([]string, len(dirs))
+		for i, d := range dirs {
+			paths[i] = d.Path
+			files := make([]string, len(d.Files))
+			for j, f := range d.Files {
+				files[j] = f.Path
+			}
+			if !sort.StringsAreSorted(files) {
+				t.Errorf("files of %s are not sorted: %v", d.Path, files)
+			}
+		}
+		if !sort.StringsAreSorted(paths) {
+			t.Errorf("dirs are not sorted: %v", paths)
+		}
+	}
+
+	t.Run("plain", func(t *testing.T) {
+		check(t, newTestClient(changes, Option{}).getDirs(changes))
+	})
+	t.Run("root-marker", func(t *testing.T) {
+		var rooted []git.Change
+		rooted = append(rooted, changes[len(changes)-4:]...)
+		dirs := newTestClient(rooted, Option{RootMarker: "*.tf"}).getDirs(rooted)
+		if len(dirs) != 1 || len(dirs[0].Files) != 4 {
+			t.Fatalf("got %+v, want one dir with 4 files", dirs)
+		}
+		check(t, dirs)
+	})
 }

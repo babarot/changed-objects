@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
@@ -199,10 +200,17 @@ func (c client) getDirs(changes []git.Change) []Dir {
 		}
 	}
 
+	// Map iteration order is random, so sort to keep the output stable.
 	var dirs []Dir
 	for _, dir := range matrix {
+		slices.SortStableFunc(dir.Files, func(a, b File) int {
+			return strings.Compare(a.Path, b.Path)
+		})
 		dirs = append(dirs, dir)
 	}
+	slices.SortFunc(dirs, func(a, b Dir) int {
+		return strings.Compare(a.Path, b.Path)
+	})
 	return dirs
 }
 
@@ -221,6 +229,11 @@ func getSteps(path string) []string {
 
 func findRootByMarker(dir string, marker string) string {
 	steps := getSteps(dir)
+	// getSteps stops before the repository root (".") because --group-by must
+	// not see it, but a marker at the root is a valid root.
+	if !filepath.IsAbs(dir) && steps[len(steps)-1] != "." {
+		steps = append(steps, ".")
+	}
 	for _, step := range steps {
 		entries, err := os.ReadDir(step)
 		if err != nil {
