@@ -1,0 +1,102 @@
+{
+  "dirs": [
+    {
+      "exist": true,
+      "files": [
+        {
+          "name": "README.md",
+          "parent_dir": {
+            "exist": true,
+            "path": "."
+          },
+          "path": "README.md",
+          "type": "modified"
+        }
+      ],
+      "path": "."
+    },
+    {
+      "exist": true,
+      "files": [
+        {
+          "name": "main.go",
+          "parent_dir": {
+            "exist": true,
+            "path": "app"
+          },
+          "path": "app/main.go",
+          "type": "modified"
+        }
+      ],
+      "path": "app"
+    },
+    {
+      "exist": true,
+      "files": [
+        {
+          "name": "guide.md",
+          "parent_dir": {
+            "exist": true,
+            "path": "docs"
+          },
+          "path": "docs/guide.md",
+          "type": "modified"
+        }
+      ],
+      "path": "docs"
+    },
+    {
+      "exist": true,
+      "files": [
+        {
+          "name": "main.tf",
+          "parent_dir": {
+            "exist": true,
+            "path": "env/prod/app"
+          },
+          "path": "env/prod/app/main.tf",
+          "type": "modified"
+        }
+      ],
+      "path": "env/prod/app"
+    }
+  ],
+  "files": [
+    {
+      "name": "README.md",
+      "parent_dir": {
+        "exist": true,
+        "path": "."
+      },
+      "path": "README.md",
+      "type": "modified"
+    },
+    {
+      "name": "main.go",
+      "parent_dir": {
+        "exist": true,
+        "path": "app"
+      },
+      "path": "app/main.go",
+      "type": "modified"
+    },
+    {
+      "name": "guide.md",
+      "parent_dir": {
+        "exist": true,
+        "path": "docs"
+      },
+      "path": "docs/guide.md",
+      "type": "modified"
+    },
+    {
+      "name": "main.tf",
+      "parent_dir": {
+        "exist": true,
+        "path": "env/prod/app"
+      },
+      "path": "env/prod/app/main.tf",
+      "type": "modified"
+    }
+  ]
+}

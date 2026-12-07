@@ -1,0 +1,96 @@
+{
+  "dirs": [
+    {
+      "exist": true,
+      "files": [
+        {
+          "name": "util.go",
+          "parent_dir": {
+            "exist": true,
+            "path": "app"
+          },
+          "path": "app/util.go",
+          "type": "deleted"
+        }
+      ],
+      "path": "app"
+    },
+    {
+      "exist": true,
+      "files": [
+        {
+          "name": "old.md",
+          "parent_dir": {
+            "exist": true,
+            "path": "docs"
+          },
+          "path": "docs/old.md",
+          "type": "deleted"
+        }
+      ],
+      "path": "docs"
+    },
+    {
+      "exist": false,
+      "files": [
+        {
+          "name": "a.go",
+          "parent_dir": {
+            "exist": false,
+            "path": "legacy"
+          },
+          "path": "legacy/a.go",
+          "type": "deleted"
+        },
+        {
+          "name": "b.go",
+          "parent_dir": {
+            "exist": false,
+            "path": "legacy"
+          },
+          "path": "legacy/b.go",
+          "type": "deleted"
+        }
+      ],
+      "path": "legacy"
+    }
+  ],
+  "files": [
+    {
+      "name": "util.go",
+      "parent_dir": {
+        "exist": true,
+        "path": "app"
+      },
+      "path": "app/util.go",
+      "type": "deleted"
+    },
+    {
+      "name": "old.md",
+      "parent_dir": {
+        "exist": true,
+        "path": "docs"
+      },
+      "path": "docs/old.md",
+      "type": "deleted"
+    },
+    {
+      "name": "a.go",
+      "parent_dir": {
+        "exist": false,
+        "path": "legacy"
+      },
+      "path": "legacy/a.go",
+      "type": "deleted"
+    },
+    {
+      "name": "b.go",
+      "parent_dir": {
+        "exist": false,
+        "path": "legacy"
+      },
+      "path": "legacy/b.go",
+      "type": "deleted"
+    }
+  ]
+}
