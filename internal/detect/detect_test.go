@@ -5,10 +5,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/babarot/changed-objects/internal/git"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/k0kubun/pp/v3"
+
+	"github.com/babarot/changed-objects/internal/git"
 )
 
 func Test_findDirWithPatterns(t *testing.T) {
@@ -190,7 +191,6 @@ func Test_findDirWithPatterns(t *testing.T) {
 	}
 
 	for _, tt := range cases {
-		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			got := findDirWithPatterns(tt.changes, tt.patterns)
@@ -235,14 +235,14 @@ func Test_findRootByMarker(t *testing.T) {
 	}
 
 	files := map[string]string{
-		"terraform/services/service-a/production/main.tf":       "",
-		"terraform/services/service-a/production/config.json":   "",
+		"terraform/services/service-a/production/main.tf":           "",
+		"terraform/services/service-a/production/config.json":       "",
 		"terraform/services/service-a/production/scripts/deploy.sh": "",
-		"terraform/services/service-b/main.tf":                  "",
-		"terraform/services/service-b/development/config.json":  "",
-		"docs/readme.md":                                         "",
-		"data/schema.json":                                       "",
-		"data/nested/file.json":                                  "",
+		"terraform/services/service-b/main.tf":                      "",
+		"terraform/services/service-b/development/config.json":      "",
+		"docs/readme.md":        "",
+		"data/schema.json":      "",
+		"data/nested/file.json": "",
 	}
 	for name, content := range files {
 		path := filepath.Join(tmpDir, name)
@@ -302,7 +302,6 @@ func Test_findRootByMarker(t *testing.T) {
 	}
 
 	for _, tt := range cases {
-		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			dir := filepath.Join(tmpDir, tt.dir)
@@ -381,7 +380,9 @@ func Test_getDirs(t *testing.T) {
 	tmpDir := t.TempDir()
 	// Create a directory that "exists"
 	existDir := filepath.Join(tmpDir, "service-a")
-	os.MkdirAll(existDir, 0755)
+	if err := os.MkdirAll(existDir, 0755); err != nil {
+		t.Fatal(err)
+	}
 
 	changes := []git.Change{
 		{Path: filepath.Join(tmpDir, "service-a", "main.tf"), Type: git.Addition},
@@ -411,8 +412,12 @@ func Test_getDirs_withRootMarker(t *testing.T) {
 	// marker file in tmpDir/svc/env/
 	svcEnv := filepath.Join(tmpDir, "svc", "env")
 	scripts := filepath.Join(svcEnv, "scripts")
-	os.MkdirAll(scripts, 0755)
-	os.WriteFile(filepath.Join(svcEnv, "main.tf"), []byte(""), 0644)
+	if err := os.MkdirAll(scripts, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(svcEnv, "main.tf"), []byte(""), 0644); err != nil {
+		t.Fatal(err)
+	}
 
 	changes := []git.Change{
 		{Path: filepath.Join(scripts, "deploy.sh"), Type: git.Addition},
@@ -432,7 +437,9 @@ func Test_getDirs_withRootMarker(t *testing.T) {
 func Test_getDirs_rootMarkerNotFound(t *testing.T) {
 	tmpDir := t.TempDir()
 	noMarkerDir := filepath.Join(tmpDir, "nomarker")
-	os.MkdirAll(noMarkerDir, 0755)
+	if err := os.MkdirAll(noMarkerDir, 0755); err != nil {
+		t.Fatal(err)
+	}
 
 	changes := []git.Change{
 		{Path: filepath.Join(noMarkerDir, "file.txt"), Type: git.Addition},
@@ -506,7 +513,9 @@ func TestRun_FilterByType(t *testing.T) {
 func TestRun_FilterByDirExist(t *testing.T) {
 	tmpDir := t.TempDir()
 	existDir := filepath.Join(tmpDir, "exists")
-	os.MkdirAll(existDir, 0755)
+	if err := os.MkdirAll(existDir, 0755); err != nil {
+		t.Fatal(err)
+	}
 
 	changes := []git.Change{
 		{Path: filepath.Join(existDir, "a.tf"), Type: git.Addition},

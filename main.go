@@ -10,9 +10,10 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/babarot/changed-objects/internal/detect"
 	"github.com/hashicorp/logutils"
 	"github.com/jessevdk/go-flags"
+
+	"github.com/babarot/changed-objects/internal/detect"
 )
 
 var (
