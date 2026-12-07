@@ -15,7 +15,7 @@ It is made for CI in a repository that holds many things to deploy, such as Terr
 
 ## Installation
 
-Download a binary from the [releases](https://github.com/babarot/changed-objects/releases/tag/v0.3.14).
+Download a binary from the [releases](https://github.com/babarot/changed-objects/releases/tag/v1.0.0).
 
 Or run it with Nix:
 
