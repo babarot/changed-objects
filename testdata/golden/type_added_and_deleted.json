@@ -1,0 +1,276 @@
+{
+  "dirs": [
+    {
+      "exist": true,
+      "files": [
+        {
+          "name": "x.go",
+          "parent_dir": {
+            "exist": true,
+            "path": "a"
+          },
+          "path": "a/x.go",
+          "type": "added"
+        }
+      ],
+      "path": "a"
+    },
+    {
+      "exist": true,
+      "files": [
+        {
+          "name": "new.go",
+          "parent_dir": {
+            "exist": true,
+            "path": "app"
+          },
+          "path": "app/new.go",
+          "type": "added"
+        },
+        {
+          "name": "util.go",
+          "parent_dir": {
+            "exist": true,
+            "path": "app"
+          },
+          "path": "app/util.go",
+          "type": "deleted"
+        }
+      ],
+      "path": "app"
+    },
+    {
+      "exist": true,
+      "files": [
+        {
+          "name": "new.md",
+          "parent_dir": {
+            "exist": true,
+            "path": "docs"
+          },
+          "path": "docs/new.md",
+          "type": "added"
+        },
+        {
+          "name": "old.md",
+          "parent_dir": {
+            "exist": true,
+            "path": "docs"
+          },
+          "path": "docs/old.md",
+          "type": "deleted"
+        }
+      ],
+      "path": "docs"
+    },
+    {
+      "exist": true,
+      "files": [
+        {
+          "name": "main.tf",
+          "parent_dir": {
+            "exist": true,
+            "path": "env/dev/app"
+          },
+          "path": "env/dev/app/main.tf",
+          "type": "added"
+        }
+      ],
+      "path": "env/dev/app"
+    },
+    {
+      "exist": true,
+      "files": [
+        {
+          "name": "extra.tf",
+          "parent_dir": {
+            "exist": true,
+            "path": "env/prod/app"
+          },
+          "path": "env/prod/app/extra.tf",
+          "type": "added"
+        }
+      ],
+      "path": "env/prod/app"
+    },
+    {
+      "exist": true,
+      "files": [
+        {
+          "name": "settings.md",
+          "parent_dir": {
+            "exist": true,
+            "path": "env/prod/app/conf"
+          },
+          "path": "env/prod/app/conf/settings.md",
+          "type": "added"
+        }
+      ],
+      "path": "env/prod/app/conf"
+    },
+    {
+      "exist": true,
+      "files": [
+        {
+          "name": "a.txt",
+          "parent_dir": {
+            "exist": true,
+            "path": "foo"
+          },
+          "path": "foo/a.txt",
+          "type": "added"
+        }
+      ],
+      "path": "foo"
+    },
+    {
+      "exist": true,
+      "files": [
+        {
+          "name": "b.txt",
+          "parent_dir": {
+            "exist": true,
+            "path": "foobar"
+          },
+          "path": "foobar/b.txt",
+          "type": "added"
+        }
+      ],
+      "path": "foobar"
+    },
+    {
+      "exist": false,
+      "files": [
+        {
+          "name": "a.go",
+          "parent_dir": {
+            "exist": false,
+            "path": "legacy"
+          },
+          "path": "legacy/a.go",
+          "type": "deleted"
+        },
+        {
+          "name": "b.go",
+          "parent_dir": {
+            "exist": false,
+            "path": "legacy"
+          },
+          "path": "legacy/b.go",
+          "type": "deleted"
+        }
+      ],
+      "path": "legacy"
+    }
+  ],
+  "files": [
+    {
+      "name": "x.go",
+      "parent_dir": {
+        "exist": true,
+        "path": "a"
+      },
+      "path": "a/x.go",
+      "type": "added"
+    },
+    {
+      "name": "new.go",
+      "parent_dir": {
+        "exist": true,
+        "path": "app"
+      },
+      "path": "app/new.go",
+      "type": "added"
+    },
+    {
+      "name": "new.md",
+      "parent_dir": {
+        "exist": true,
+        "path": "docs"
+      },
+      "path": "docs/new.md",
+      "type": "added"
+    },
+    {
+      "name": "main.tf",
+      "parent_dir": {
+        "exist": true,
+        "path": "env/dev/app"
+      },
+      "path": "env/dev/app/main.tf",
+      "type": "added"
+    },
+    {
+      "name": "settings.md",
+      "parent_dir": {
+        "exist": true,
+        "path": "env/prod/app/conf"
+      },
+      "path": "env/prod/app/conf/settings.md",
+      "type": "added"
+    },
+    {
+      "name": "extra.tf",
+      "parent_dir": {
+        "exist": true,
+        "path": "env/prod/app"
+      },
+      "path": "env/prod/app/extra.tf",
+      "type": "added"
+    },
+    {
+      "name": "a.txt",
+      "parent_dir": {
+        "exist": true,
+        "path": "foo"
+      },
+      "path": "foo/a.txt",
+      "type": "added"
+    },
+    {
+      "name": "b.txt",
+      "parent_dir": {
+        "exist": true,
+        "path": "foobar"
+      },
+      "path": "foobar/b.txt",
+      "type": "added"
+    },
+    {
+      "name": "util.go",
+      "parent_dir": {
+        "exist": true,
+        "path": "app"
+      },
+      "path": "app/util.go",
+      "type": "deleted"
+    },
+    {
+      "name": "old.md",
+      "parent_dir": {
+        "exist": true,
+        "path": "docs"
+      },
+      "path": "docs/old.md",
+      "type": "deleted"
+    },
+    {
+      "name": "a.go",
+      "parent_dir": {
+        "exist": false,
+        "path": "legacy"
+      },
+      "path": "legacy/a.go",
+      "type": "deleted"
+    },
+    {
+      "name": "b.go",
+      "parent_dir": {
+        "exist": false,
+        "path": "legacy"
+      },
+      "path": "legacy/b.go",
+      "type": "deleted"
+    }
+  ]
+}

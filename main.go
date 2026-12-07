@@ -34,13 +34,13 @@ type Option struct {
 }
 
 func main() {
-	if err := run(os.Args[1:]); err != nil {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run(args []string) error {
+func run(args []string, stdout io.Writer) error {
 	out, err := logOutput()
 	if err != nil {
 		return err
@@ -65,7 +65,7 @@ func run(args []string) error {
 
 	switch {
 	case opt.Version:
-		fmt.Fprintf(os.Stdout, "%s (%s)\n", Version, Revision)
+		fmt.Fprintf(stdout, "%s (%s)\n", Version, Revision)
 		return nil
 	}
 
@@ -98,7 +98,7 @@ func run(args []string) error {
 		return err
 	}
 
-	return json.NewEncoder(os.Stdout).Encode(&diff)
+	return json.NewEncoder(stdout).Encode(&diff)
 }
 
 var ValidLevels = []logutils.LogLevel{"TRACE", "DEBUG", "INFO", "WARN", "ERROR"}
