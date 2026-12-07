@@ -82,6 +82,13 @@ func (r *Repo) Push() {
 	r.Git("push", "--quiet", "origin", "HEAD")
 }
 
+// Run runs git in dir with the same settings as Repo.Git, for what a Repo
+// does not cover, such as making a shallow clone of Origin.
+func Run(t testing.TB, dir string, args ...string) string {
+	t.Helper()
+	return run(t, dir, args...)
+}
+
 func run(t testing.TB, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", args...)
