@@ -7,7 +7,7 @@ changed-objects lists the files a Git branch changes, and the directories they a
 
 It is made for CI in a repository that holds many things to deploy, such as Terraform root modules, Kubernetes manifests or services: find the directories a pull request touches, and run the jobs for those directories only.
 
-- Compares HEAD with the commit a pull request would be compared with, without being told which: the merge base with `origin/main` on a branch, the previous commit on main
+- Compares HEAD with what a pull request would be compared with, by default: the merge base with `origin/main` on a branch, the previous commit on main
 - Tells whether each directory was added, modified or deleted, judging from the two commits alone, so a deleted Terraform root module can be destroyed rather than planned
 - Groups the files into the directories you deploy from, by a glob pattern or by a file that marks them (`*.tf`)
 - Detects renamed files
@@ -72,7 +72,7 @@ $ changed-objects --root-marker '*.tf' --exclude 'terraform/modules/**' --status
 
 The head is HEAD, or `--head <rev>`. The base is:
 
-- With no `--base`, the merge base of `origin/<base branch>` and the head. The base branch is the one `origin/HEAD` points at, or `main`, or `--base-branch <name>`. The commits the base branch got after the branch was cut do not show up.
+- With no `--base`, the merge base of `origin/<base branch>` and the head. The base branch is the one `origin/HEAD` points at, or `main`, or `--base-branch <name>`; pass it for a pull request to another branch, since a CI checkout often has no `origin/HEAD`. The commits the base branch got after the branch was cut do not show up.
 - With no `--base`, when the head is already on the base branch (a push to main, or a commit of main checked out detached), the head's first parent. For a merge commit, that is what the pull request brought in. For the first commit of a repository, it is the empty tree, and `base` is `null` in the output.
 - `--base <rev>`: that commit as it is. Pass the commit before a push, for instance, to see all the commits the push brought in.
 - `--base <rev> --merge-base`: the merge base of that commit and the head. Pass the base commit of a pull request, for instance; changes the base branch got later do not show up.
@@ -231,16 +231,18 @@ v0.4 changes the flags and the output.
 
 | v0.3 | v0.4 |
 |---|---|
+| No `--base` on a branch: compared with `origin/main` itself | Compared with the merge base. For the old result, pass `--base origin/main` |
 | `--merge-base=origin/main` | Not needed: it is the default on a branch |
 | `--merge-base=<rev>` | `--base <rev> --merge-base`. `--merge-base` without `--base` is an error |
 | `--default-branch`, `-b` | `--base-branch` |
 | `--ignore` | `--exclude`, which also drops the paths below a matching directory |
-| `--dir-exist=true` | `--status added,modified` |
-| `--dir-exist=false` | `--status deleted` |
+| `--dir-exist=true` | `--status added,modified`, which drops entries from `dirs` only, not from `files` |
+| `--dir-exist=false` | `--status deleted`, likewise |
 | `--type=added --type=modified` | Works as it is, and so does `--type added,modified`. The new path of a rename is kept too, and `--type deleted` keeps the old path |
 | `--group-by` with `--root-marker` | An error. Use one of them |
 | `LOG`, `LOG_PATH` | `--debug` |
-| `.files[].name`, `.files[].parent_dir` | Gone. Take them from `path` |
+| `.files[].name`, `.files[].parent_dir.path` | Gone. Take them from `path` |
+| `.files[].parent_dir.exist` | Gone. Use `.dirs[].status` |
 | `.dirs[].exist` | `.dirs[].status`, decided from the two commits rather than the working tree |
 | A rename as a deletion and an addition | `type: renamed`, with `from` on the new path and `to` on the old one |
 
