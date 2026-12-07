@@ -1,0 +1,49 @@
+{
+  "base": "BASE",
+  "head": "HEAD",
+  "files": [
+    {
+      "path": "app/main.go",
+      "type": "modified"
+    },
+    {
+      "path": "app/util.go",
+      "type": "renamed",
+      "to": "lib/util.go"
+    },
+    {
+      "path": "lib/util.go",
+      "type": "renamed",
+      "from": "app/util.go"
+    }
+  ],
+  "dirs": [
+    {
+      "path": "app",
+      "status": "modified",
+      "files": [
+        {
+          "path": "app/main.go",
+          "type": "modified"
+        },
+        {
+          "path": "app/util.go",
+          "type": "renamed",
+          "to": "lib/util.go"
+        }
+      ]
+    },
+    {
+      "path": "lib",
+      "status": "added",
+      "files": [
+        {
+          "path": "lib/util.go",
+          "type": "renamed",
+          "from": "app/util.go"
+        }
+      ]
+    }
+  ]
+}
+

@@ -1,0 +1,79 @@
+{
+  "base": "BASE",
+  "head": "HEAD",
+  "files": [
+    {
+      "path": "terraform/envs/dev/main.tf",
+      "type": "deleted"
+    },
+    {
+      "path": "terraform/envs/dev/vars.tf",
+      "type": "deleted"
+    },
+    {
+      "path": "terraform/envs/prod/files/a.json",
+      "type": "deleted"
+    },
+    {
+      "path": "terraform/envs/prod/main.tf",
+      "type": "modified"
+    },
+    {
+      "path": "terraform/envs/qa/main.tf",
+      "type": "added"
+    },
+    {
+      "path": "terraform/envs/stg/main.tf",
+      "type": "renamed",
+      "to": "terraform/envs/stg/stg.tf"
+    },
+    {
+      "path": "terraform/envs/stg/stg.tf",
+      "type": "renamed",
+      "from": "terraform/envs/stg/main.tf"
+    }
+  ],
+  "dirs": [
+    {
+      "path": "terraform/envs/prod",
+      "status": "modified",
+      "files": [
+        {
+          "path": "terraform/envs/prod/files/a.json",
+          "type": "deleted"
+        },
+        {
+          "path": "terraform/envs/prod/main.tf",
+          "type": "modified"
+        }
+      ]
+    },
+    {
+      "path": "terraform/envs/qa",
+      "status": "added",
+      "files": [
+        {
+          "path": "terraform/envs/qa/main.tf",
+          "type": "added"
+        }
+      ]
+    },
+    {
+      "path": "terraform/envs/stg",
+      "status": "modified",
+      "files": [
+        {
+          "path": "terraform/envs/stg/main.tf",
+          "type": "renamed",
+          "to": "terraform/envs/stg/stg.tf"
+        },
+        {
+          "path": "terraform/envs/stg/stg.tf",
+          "type": "renamed",
+          "from": "terraform/envs/stg/main.tf"
+        }
+      ]
+    }
+  ]
+}
+
