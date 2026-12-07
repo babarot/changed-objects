@@ -13,3 +13,7 @@
 
 # Dependency directories (remove the comment below to include it)
 vendor/
+
+# Built by mise run build, and by goreleaser
+/changed-objects
+/dist/
