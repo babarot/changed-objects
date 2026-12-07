@@ -55,7 +55,7 @@ $ changed-objects | jq -c '.dirs[] | {path, exist, files: [.files[].name]}'
 To get the Terraform root modules under `terraform/` that a pull request touches and that still exist, as a list for a CI matrix:
 
 ```console
-$ changed-objects --root-marker='*.tf' --dir-exist=true terraform | jq -c '[.dirs[].path]'
+$ changed-objects --root-marker='*.tf' terraform | jq -c '[.dirs[] | select(.exist) | .path]'
 ["terraform/envs/dev","terraform/envs/prod"]
 ```
 
@@ -72,7 +72,7 @@ It reads the commits from the local repository and fetches nothing, so `origin/<
 - Arguments keep the changes under any of the directories given. A directory matches whole path components: `foo` matches `foo/a.txt` and `foo/bar/b.txt`, not `foobar/c.txt`.
 - `--type` keeps the changes of that type: `added`, `modified` or `deleted`. Repeat it to keep more than one.
 - `--ignore` drops the changes whose path, or whose directory, matches the glob pattern. Repeat it for more patterns.
-- `--dir-exist=true` keeps the changes whose directory still exists, and `--dir-exist=false` those whose directory is gone.
+- `--dir-exist=true` keeps the changes whose directory still exists, and `--dir-exist=false` those whose directory is gone. It looks at the directory each file is directly in, before any grouping; to keep the grouped directories that still exist, select on their `exist` in the output instead, as above.
 
 ```console
 $ changed-objects --ignore='**/*.md' --type=added --type=modified | jq -c '[.files[].path]'
@@ -87,6 +87,8 @@ By default, `dirs` has one entry per directory a changed file is directly in. Tw
 
 - `--group-by=<pattern>` puts each file into the shallowest directory containing it that matches the pattern. Files in no such directory are left out of `dirs`.
 - `--root-marker=<pattern>` puts each file into the nearest directory containing it, up to the repository root, that has a file matching the pattern. Files in no such directory are left out of `dirs`.
+
+With both, the files are grouped by `--group-by` first, and the marker is looked for from each group's directory upward.
 
 ```console
 $ changed-objects --group-by='terraform/envs/*' | jq -c '.dirs[] | {path, files: [.files[].path]}'
