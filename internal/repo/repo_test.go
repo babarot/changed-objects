@@ -102,6 +102,30 @@ func TestResolveRangePullRequestMergeCommit(t *testing.T) {
 	wantRange(t, resolve(t, g, RangeOptions{Base: "HEAD^1"}), m, merge)
 }
 
+func TestResolveRangeMergeCommitPushedToMain(t *testing.T) {
+	// A push to main of the commit that merges a pull request: the head is on
+	// main, so it is compared with its first parent, which is main before the
+	// merge
+	g, _, b := history(t)
+	g.Git("checkout", "--quiet", "-b", "feature")
+	g.Write(map[string]string{"f.txt": "f"})
+	g.Commit("f")
+	g.Git("checkout", "--quiet", "main")
+	g.Git("merge", "--quiet", "--no-ff", "-m", "merge", "feature")
+	merge := g.Git("rev-parse", "HEAD")
+	g.Push()
+
+	rg := resolve(t, g, RangeOptions{})
+	wantRange(t, rg, b, merge)
+	changes, err := open(t, g.Dir).Diff(rg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Change{{Path: "f.txt", Type: Added}}; !reflect.DeepEqual(changes, want) {
+		t.Errorf("changes = %+v, want %+v", changes, want)
+	}
+}
+
 func TestResolveRangeBaseBranch(t *testing.T) {
 	g, _, b := history(t)
 	g.Git("checkout", "--quiet", "-b", "release")
