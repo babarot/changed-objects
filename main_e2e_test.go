@@ -97,6 +97,9 @@ func decode(t *testing.T, out string) map[string]any {
 
 // sortDirs sorts the dirs by path. Their order comes from map iteration, so it
 // differs from run to run. The files in each dir keep their order.
+// sortDirs sorts dirs by path, and the files of each dir by path: both come
+// from map iteration today (with --root-marker, several parent directories
+// fold into one dir in no fixed order)
 func sortDirs(v map[string]any) {
 	dirs, ok := v["dirs"].([]any)
 	if !ok {
@@ -105,6 +108,13 @@ func sortDirs(v map[string]any) {
 	slices.SortStableFunc(dirs, func(a, b any) int {
 		return strings.Compare(dirPath(a), dirPath(b))
 	})
+	for _, d := range dirs {
+		m, _ := d.(map[string]any)
+		files, _ := m["files"].([]any)
+		slices.SortStableFunc(files, func(a, b any) int {
+			return strings.Compare(dirPath(a), dirPath(b))
+		})
+	}
 }
 
 func dirPath(d any) string {
@@ -349,18 +359,29 @@ func TestCLIDuplicateTypeListsFilesOnce(t *testing.T) {
 }
 
 func TestCLIDirsSortedByPath(t *testing.T) {
-	t.Skip("known bug: dirs come from map iteration, so their order changes from run to run")
+	t.Skip("known bug: dirs and the files of a dir come from map iteration, so their order changes from run to run")
 	r := newScenario(t)
-	out, err := runCLI(t, r, ".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dirs, _ := decode(t, out)["dirs"].([]any)
-	var paths []string
-	for _, d := range dirs {
-		paths = append(paths, dirPath(d))
-	}
-	if !slices.IsSorted(paths) {
-		t.Errorf("dirs are not sorted by path: %v", paths)
+	for _, args := range [][]string{nil, {"--root-marker", "*.tf"}} {
+		out, err := runCLI(t, r, ".", args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dirs, _ := decode(t, out)["dirs"].([]any)
+		var paths []string
+		for _, d := range dirs {
+			paths = append(paths, dirPath(d))
+			m, _ := d.(map[string]any)
+			files, _ := m["files"].([]any)
+			var fps []string
+			for _, f := range files {
+				fps = append(fps, dirPath(f))
+			}
+			if !slices.IsSorted(fps) {
+				t.Errorf("%v: files of %s are not sorted by path: %v", args, dirPath(d), fps)
+			}
+		}
+		if !slices.IsSorted(paths) {
+			t.Errorf("%v: dirs are not sorted by path: %v", args, paths)
+		}
 	}
 }
