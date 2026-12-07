@@ -1,6 +1,7 @@
 package detect
 
 import (
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -30,7 +31,40 @@ type Option struct {
 	RootMarker    string
 }
 
+// Validate reports the first invalid glob pattern among the options, naming
+// the flag it came from.
+func (o Option) Validate() error {
+	for _, f := range []struct {
+		flag     string
+		patterns []string
+	}{
+		{"--ignore", o.Ignores},
+		{"--group-by", o.GroupBy},
+		{"--root-marker", lo.Compact([]string{o.RootMarker})},
+	} {
+		for _, p := range f.patterns {
+			if !doublestar.ValidatePattern(p) {
+				return fmt.Errorf("invalid %s pattern %q", f.flag, p)
+			}
+		}
+	}
+	return nil
+}
+
+// underDir reports whether the change is in dir or below it, comparing whole
+// path components. dir must be cleaned; "." matches everything.
+func underDir(change git.Change, dir string) bool {
+	if dir == "." {
+		return true
+	}
+	parent := filepath.Dir(change.Path)
+	return parent == dir || strings.HasPrefix(parent, dir+"/")
+}
+
 func New(path string, args []string, opt Option) (client, error) {
+	if err := opt.Validate(); err != nil {
+		return client{}, err
+	}
 	changes, err := git.Open(git.Config{
 		Path:          path,
 		DefaultBranch: opt.DefaultBranch,
@@ -54,41 +88,43 @@ func New(path string, args []string, opt Option) (client, error) {
 func (c client) Run() (Diff, error) {
 	changes := c.changes
 
-	for _, arg := range c.args {
-		// filter by given dir names
+	if len(c.args) > 0 {
+		// keep changes under any of the given dirs
+		dirs := lo.Map(c.args, func(arg string, _ int) string {
+			return filepath.ToSlash(filepath.Clean(arg))
+		})
 		changes = lo.Filter(changes, func(change git.Change, _ int) bool {
-			return strings.Index(filepath.Dir(change.Path), arg) == 0
+			return lo.SomeBy(dirs, func(dir string) bool {
+				return underDir(change, dir)
+			})
 		})
 	}
 
 	for _, ignore := range c.opt.Ignores {
-		// filter out by given patterns
+		// filter out by given patterns, matched against the parent dir and the file path
 		changes = lo.Filter(changes, func(change git.Change, _ int) bool {
-			match, err := doublestar.Match(ignore, filepath.Dir(change.Path))
-			if err != nil {
-				return false
+			for _, target := range []string{filepath.Dir(change.Path), change.Path} {
+				if match, err := doublestar.Match(ignore, target); err != nil || match {
+					return false
+				}
 			}
-			return !match
+			return true
 		})
 	}
 
 	if len(c.opt.Types) > 0 {
-		// filter by change type
-		filtered := []git.Change{}
-		for _, ty := range c.opt.Types {
-			filtered = append(filtered, lo.Filter(changes, func(change git.Change, _ int) bool {
-				switch ty {
-				case "added":
-					return change.Type == git.Addition
-				case "deleted":
-					return change.Type == git.Deletion
-				case "modified":
-					return change.Type == git.Modification
+		// filter by change type, keeping the original order
+		changes = lo.Filter(changes, func(change git.Change, _ int) bool {
+			for _, ty := range c.opt.Types {
+				switch {
+				case ty == "added" && change.Type == git.Addition,
+					ty == "deleted" && change.Type == git.Deletion,
+					ty == "modified" && change.Type == git.Modification:
+					return true
 				}
-				return false
-			})...)
-		}
-		changes = filtered
+			}
+			return false
+		})
 	}
 
 	// filter by the existence of parent dir

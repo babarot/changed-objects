@@ -3,6 +3,7 @@ package detect
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -609,5 +610,105 @@ func Test_getSteps(t *testing.T) {
 		if diff := cmp.Diff(got, tt.want); diff != "" {
 			t.Errorf("getSteps(%q): (-got +want):\n%s", tt.path, diff)
 		}
+	}
+}
+
+func TestRun_FilterByArgsMatchesEither(t *testing.T) {
+	changes := []git.Change{
+		{Path: "foo/a.txt", Type: git.Addition},
+		{Path: "foobar/b.txt", Type: git.Addition},
+		{Path: "a/x.go", Type: git.Addition},
+		{Path: "a/b/y.go", Type: git.Addition},
+		{Path: "top.go", Type: git.Addition},
+	}
+	tests := []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{"either", []string{"foo", "a"}, []string{"foo/a.txt", "a/x.go", "a/b/y.go"}},
+		{"whole component", []string{"foo"}, []string{"foo/a.txt"}},
+		{"trailing slash", []string{"foo/"}, []string{"foo/a.txt"}},
+		{"dot slash", []string{"./a/b"}, []string{"a/b/y.go"}},
+		{"dot matches all", []string{"."}, []string{"foo/a.txt", "foobar/b.txt", "a/x.go", "a/b/y.go", "top.go"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := newTestClient(changes, Option{})
+			c.args = tt.args
+			diff, err := c.Run()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, f := range diff.Files {
+				got = append(got, f.Path)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRun_IgnoreMatchesFilePath(t *testing.T) {
+	changes := []git.Change{
+		{Path: "a/main.tf", Type: git.Addition},
+		{Path: "a/main.go", Type: git.Addition},
+		{Path: "docs/x.md", Type: git.Addition},
+	}
+	c := newTestClient(changes, Option{Ignores: []string{"**/*.tf", "docs"}})
+	diff, err := c.Run()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(diff.Files) != 1 || diff.Files[0].Path != "a/main.go" {
+		t.Errorf("got %+v, want only a/main.go", diff.Files)
+	}
+}
+
+func TestRun_TypesKeepOrderAndDedupe(t *testing.T) {
+	changes := []git.Change{
+		{Path: "a/1", Type: git.Deletion},
+		{Path: "a/2", Type: git.Addition},
+		{Path: "a/3", Type: git.Modification},
+		{Path: "a/4", Type: git.Deletion},
+	}
+	c := newTestClient(changes, Option{Types: []string{"deleted", "added", "deleted"}})
+	diff, err := c.Run()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range diff.Files {
+		got = append(got, f.Path)
+	}
+	if want := []string{"a/1", "a/2", "a/4"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestOption_Validate(t *testing.T) {
+	tests := []struct {
+		name string
+		opt  Option
+		want string
+	}{
+		{"valid", Option{Ignores: []string{"**/*.tf"}, GroupBy: []string{"env/*"}, RootMarker: "*.tf"}, ""},
+		{"empty", Option{}, ""},
+		{"ignore", Option{Ignores: []string{"ok", "["}}, `invalid --ignore pattern "["`},
+		{"group-by", Option{GroupBy: []string{"{a"}}, `invalid --group-by pattern "{a"`},
+		{"root-marker", Option{RootMarker: "[a"}, `invalid --root-marker pattern "[a"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.opt.Validate()
+			switch {
+			case tt.want == "" && err != nil:
+				t.Errorf("unexpected error: %v", err)
+			case tt.want != "" && (err == nil || err.Error() != tt.want):
+				t.Errorf("got %v, want %q", err, tt.want)
+			}
+		})
 	}
 }

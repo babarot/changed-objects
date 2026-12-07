@@ -183,6 +183,15 @@
       "type": "added"
     },
     {
+      "name": "util.go",
+      "parent_dir": {
+        "exist": true,
+        "path": "app"
+      },
+      "path": "app/util.go",
+      "type": "deleted"
+    },
+    {
       "name": "new.md",
       "parent_dir": {
         "exist": true,
@@ -190,6 +199,15 @@
       },
       "path": "docs/new.md",
       "type": "added"
+    },
+    {
+      "name": "old.md",
+      "parent_dir": {
+        "exist": true,
+        "path": "docs"
+      },
+      "path": "docs/old.md",
+      "type": "deleted"
     },
     {
       "name": "main.tf",
@@ -235,24 +253,6 @@
       },
       "path": "foobar/b.txt",
       "type": "added"
-    },
-    {
-      "name": "util.go",
-      "parent_dir": {
-        "exist": true,
-        "path": "app"
-      },
-      "path": "app/util.go",
-      "type": "deleted"
-    },
-    {
-      "name": "old.md",
-      "parent_dir": {
-        "exist": true,
-        "path": "docs"
-      },
-      "path": "docs/old.md",
-      "type": "deleted"
     },
     {
       "name": "a.go",
