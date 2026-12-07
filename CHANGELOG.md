@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.3.14](https://github.com/babarot/changed-objects/compare/v0.3.13...v0.3.14) - 2026-12-07
+### Bug fixes
+- Fix the current branch being taken for main by @babarot in https://github.com/babarot/changed-objects/pull/42
+- Fix how directory arguments and --ignore filter changes by @babarot in https://github.com/babarot/changed-objects/pull/43
+- Sort dirs and find a root marker at the repository root by @babarot in https://github.com/babarot/changed-objects/pull/44
+### Refactorings
+- Move the development setup onto mise by @babarot in https://github.com/babarot/changed-objects/pull/39
+- Pin how the base commit is chosen with real repositories by @babarot in https://github.com/babarot/changed-objects/pull/40
+- Pin the CLI's output with end-to-end golden tests by @babarot in https://github.com/babarot/changed-objects/pull/41
+
 ## [v0.3.13](https://github.com/babarot/changed-objects/compare/v0.3.12...v0.3.13) - 2026-10-05
 
 ## [v0.3.12](https://github.com/babarot/changed-objects/compare/v0.3.11...v0.3.12) - 2026-10-05
