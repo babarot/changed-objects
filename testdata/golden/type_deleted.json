@@ -1,96 +1,91 @@
 {
+  "base": "BASE",
+  "head": "HEAD",
+  "files": [
+    {
+      "path": "app/util.go",
+      "type": "renamed",
+      "to": "lib/util.go"
+    },
+    {
+      "path": "legacy/old.sh",
+      "type": "deleted"
+    },
+    {
+      "path": "terraform/envs/dev/main.tf",
+      "type": "deleted"
+    },
+    {
+      "path": "terraform/envs/dev/vars.tf",
+      "type": "deleted"
+    },
+    {
+      "path": "terraform/envs/prod/files/a.json",
+      "type": "deleted"
+    },
+    {
+      "path": "terraform/envs/stg/main.tf",
+      "type": "renamed",
+      "to": "terraform/envs/stg/stg.tf"
+    }
+  ],
   "dirs": [
     {
-      "exist": true,
+      "path": "app",
+      "status": "modified",
       "files": [
         {
-          "name": "util.go",
-          "parent_dir": {
-            "exist": true,
-            "path": "app"
-          },
           "path": "app/util.go",
-          "type": "deleted"
+          "type": "renamed",
+          "to": "lib/util.go"
         }
-      ],
-      "path": "app"
+      ]
     },
     {
-      "exist": true,
+      "path": "legacy",
+      "status": "deleted",
       "files": [
         {
-          "name": "old.md",
-          "parent_dir": {
-            "exist": true,
-            "path": "docs"
-          },
-          "path": "docs/old.md",
+          "path": "legacy/old.sh",
           "type": "deleted"
         }
-      ],
-      "path": "docs"
+      ]
     },
     {
-      "exist": false,
+      "path": "terraform/envs/dev",
+      "status": "deleted",
       "files": [
         {
-          "name": "a.go",
-          "parent_dir": {
-            "exist": false,
-            "path": "legacy"
-          },
-          "path": "legacy/a.go",
+          "path": "terraform/envs/dev/main.tf",
           "type": "deleted"
         },
         {
-          "name": "b.go",
-          "parent_dir": {
-            "exist": false,
-            "path": "legacy"
-          },
-          "path": "legacy/b.go",
+          "path": "terraform/envs/dev/vars.tf",
           "type": "deleted"
         }
-      ],
-      "path": "legacy"
-    }
-  ],
-  "files": [
-    {
-      "name": "util.go",
-      "parent_dir": {
-        "exist": true,
-        "path": "app"
-      },
-      "path": "app/util.go",
-      "type": "deleted"
+      ]
     },
     {
-      "name": "old.md",
-      "parent_dir": {
-        "exist": true,
-        "path": "docs"
-      },
-      "path": "docs/old.md",
-      "type": "deleted"
+      "path": "terraform/envs/prod/files",
+      "status": "deleted",
+      "files": [
+        {
+          "path": "terraform/envs/prod/files/a.json",
+          "type": "deleted"
+        }
+      ]
     },
     {
-      "name": "a.go",
-      "parent_dir": {
-        "exist": false,
-        "path": "legacy"
-      },
-      "path": "legacy/a.go",
-      "type": "deleted"
-    },
-    {
-      "name": "b.go",
-      "parent_dir": {
-        "exist": false,
-        "path": "legacy"
-      },
-      "path": "legacy/b.go",
-      "type": "deleted"
+      "path": "terraform/envs/stg",
+      "status": "modified",
+      "files": [
+        {
+          "path": "terraform/envs/stg/main.tf",
+          "type": "renamed",
+          "to": "terraform/envs/stg/stg.tf"
+        }
+      ]
     }
   ]
 }
+

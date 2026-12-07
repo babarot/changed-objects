@@ -6,7 +6,6 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -14,171 +13,148 @@ import (
 )
 
 // These tests run the CLI end to end on real git repositories: flags in, JSON
-// out. The JSON is an external contract (babarot/action-changed-objects passes
-// it on as a GitHub Actions output), so the golden files pin it. Rewrite them
-// with: go test -run TestCLI -update
+// out. The JSON is what CI jobs build their matrices from, so golden files
+// pin it. Rewrite them with: go test -run TestCLIGolden -update
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata/golden")
 
-// newScenario makes a feature branch on top of a pushed main. The feature
-// branch adds, modifies and deletes files in several directories:
+// scenario is a feature branch cut from main, after which main moved on.
 //
-//   - legacy/ is deleted entirely, so its directory does not exist any more
-//   - env/prod/app/ has a *.tf file, so it is a root for --root-marker, and
-//     env/prod/app/conf/ has none, so it resolves to its ancestor
-//   - env/dev/app/ has a *.tf file, env/dev/ and env/ have none
-//   - docs/ is the docs-like path to ignore
-//   - foo/, foobar/ and a/ are for directory arguments
-func newScenario(t *testing.T) *gittest.Repo {
+// On main, before the branch:
+//
+//	terraform/envs/{dev,prod,stg}/  roots, each with main.tf
+//	terraform/envs/prod/files/      a subdirectory of the prod root
+//	terraform/modules/vpc/          a module, not a root to deploy
+//	app/, docs/, legacy/            plain directories
+//
+// The feature branch:
+//
+//   - deletes terraform/envs/dev as a whole
+//   - deletes terraform/envs/prod/files, and modifies prod/main.tf
+//   - adds the root terraform/envs/qa
+//   - renames stg/main.tf to stg/stg.tf, and moves app/util.go to lib/util.go
+//   - modifies the vpc module, app/main.go and docs/guide.md, adds docs/new.md
+//   - deletes legacy/
+//
+// main then adds the root terraform/envs/sandbox, which the branch never saw.
+type scenario struct {
+	*gittest.Repo
+	base string // where the branch was cut
+	head string
+}
+
+func newScenario(t *testing.T) scenario {
 	t.Helper()
 	r := gittest.New(t)
 	r.Write(map[string]string{
-		"README.md":              "readme\n",
-		"docs/guide.md":          "guide\n",
-		"docs/old.md":            "old\n",
-		"app/main.go":            "package main\n",
-		"app/util.go":            "package main\n",
-		"app/sub/deep.go":        "package sub\n",
-		"legacy/a.go":            "package legacy\n",
-		"legacy/b.go":            "package legacy\n",
-		"env/prod/versions.tf":   "# versions\n",
-		"env/prod/app/main.tf":   "# main\n",
-		"foobar/keep.txt":        "keep\n",
-		"env/prod/app/README.md": "# app\n",
+		"README.md":                        "readme\n",
+		"docs/guide.md":                    "guide\n",
+		"app/main.go":                      "package main\n",
+		"app/util.go":                      strings.Repeat("// util\n", 10),
+		"legacy/old.sh":                    "echo old\n",
+		"terraform/modules/vpc/main.tf":    "# vpc\n",
+		"terraform/envs/dev/main.tf":       "# dev\n",
+		"terraform/envs/dev/vars.tf":       "# dev vars\n",
+		"terraform/envs/prod/main.tf":      "# prod\n",
+		"terraform/envs/prod/files/a.json": "{}\n",
+		"terraform/envs/stg/main.tf":       strings.Repeat("# stg\n", 10),
+		"terraform/envs/stg/README.md":     "stg\n",
 	})
-	r.Commit("initial")
+	base := r.Commit("initial")
 	r.Push()
 
 	r.Git("switch", "--quiet", "-c", "feature")
+	r.Git("rm", "--quiet", "-r", "terraform/envs/dev", "terraform/envs/prod/files", "legacy")
+	r.Git("mv", "terraform/envs/stg/main.tf", "terraform/envs/stg/stg.tf")
 	r.Write(map[string]string{
-		"app/new.go":                    "package main\n",
-		"a/x.go":                        "package a\n",
-		"foo/a.txt":                     "a\n",
-		"foobar/b.txt":                  "b\n",
-		"env/dev/app/main.tf":           "# dev\n",
-		"env/prod/app/extra.tf":         "# extra\n",
-		"env/prod/app/conf/settings.md": "# settings\n",
+		"terraform/envs/prod/main.tf":   "# prod changed\n",
+		"terraform/envs/qa/main.tf":     "# qa\n",
+		"terraform/modules/vpc/main.tf": "# vpc changed\n",
+		"app/main.go":                   "package main // changed\n",
+		"docs/guide.md":                 "guide changed\n",
 		"docs/new.md":                   "new\n",
+		"lib/util.go":                   strings.Repeat("// util\n", 10),
 	})
-	r.Commit("add files")
+	r.Remove("app/util.go")
+	head := r.Commit("change")
 
-	r.Write(map[string]string{
-		"app/main.go":          "package main // changed\n",
-		"env/prod/app/main.tf": "# main changed\n",
-		"README.md":            "readme changed\n",
-		"docs/guide.md":        "guide changed\n",
-	})
-	r.Git("rm", "--quiet", "-r", "legacy", "docs/old.md", "app/util.go")
-	r.Commit("modify and delete files")
-	return r
+	r.Git("switch", "--quiet", "main")
+	r.Write(map[string]string{"terraform/envs/sandbox/main.tf": "# sandbox\n"})
+	r.Commit("add sandbox on main")
+	r.Push()
+	r.Git("switch", "--quiet", "feature")
+	return scenario{Repo: r, base: base, head: head}
 }
 
-// runCLI runs the CLI in the repository's directory (or in a subdirectory of
-// it) and returns what it wrote to stdout. t.Chdir cannot be used together
-// with t.Parallel, so the tests that use it run one after another.
-func runCLI(t *testing.T, r *gittest.Repo, subdir string, args ...string) (string, error) {
+// runCLI runs the CLI with dir as the current directory, and returns its
+// standard output and standard error. t.Chdir rules out t.Parallel, so these
+// tests run one after another.
+func runCLI(t *testing.T, dir string, args ...string) (string, string, error) {
 	t.Helper()
-	t.Chdir(filepath.Join(r.Dir, filepath.FromSlash(subdir)))
-	var buf bytes.Buffer
-	err := run(args, &buf)
-	return buf.String(), err
+	t.Chdir(dir)
+	var stdout, stderr bytes.Buffer
+	err := run(args, &stdout, &stderr)
+	return stdout.String(), stderr.String(), err
 }
 
-// decode parses the CLI's JSON generically, so that null stays distinguishable
-// from an empty array.
-func decode(t *testing.T, out string) map[string]any {
+// normalize checks that the output compares the scenario's two commits, and
+// replaces their IDs, which change on every run, with fixed names.
+func normalize(t *testing.T, s scenario, out string) string {
 	t.Helper()
-	var v map[string]any
+	var v struct {
+		Base *string `json:"base"`
+		Head string  `json:"head"`
+	}
 	if err := json.Unmarshal([]byte(out), &v); err != nil {
 		t.Fatalf("output is not JSON: %v\n%s", err, out)
 	}
-	return v
-}
-
-// sortDirs sorts the dirs by path. Their order comes from map iteration, so it
-// differs from run to run. The files in each dir keep their order.
-// sortDirs sorts dirs by path, and the files of each dir by path. The CLI
-// sorts both itself (TestCLIDirsSortedByPath checks it); sorting here keeps
-// the golden comparison about content
-func sortDirs(v map[string]any) {
-	dirs, ok := v["dirs"].([]any)
-	if !ok {
-		return
+	if v.Base == nil || *v.Base != s.base || v.Head != s.head {
+		t.Fatalf("compared %v..%s, want %s..%s", v.Base, v.Head, s.base, s.head)
 	}
-	slices.SortStableFunc(dirs, func(a, b any) int {
-		return strings.Compare(dirPath(a), dirPath(b))
-	})
-	for _, d := range dirs {
-		m, _ := d.(map[string]any)
-		files, _ := m["files"].([]any)
-		slices.SortStableFunc(files, func(a, b any) int {
-			return strings.Compare(dirPath(a), dirPath(b))
-		})
-	}
+	out = strings.ReplaceAll(out, s.base, "BASE")
+	return strings.ReplaceAll(out, s.head, "HEAD")
 }
 
-func dirPath(d any) string {
-	m, _ := d.(map[string]any)
-	p, _ := m["path"].(string)
-	return p
-}
-
-func prettify(t *testing.T, out string) string {
+// indent pretty-prints JSON, so that the golden files read well in a diff.
+func indent(t *testing.T, out string) string {
 	t.Helper()
-	v := decode(t, out)
-	sortDirs(v)
-	b, err := json.MarshalIndent(v, "", "  ")
+	var buf bytes.Buffer
+	if err := json.Indent(&buf, []byte(out), "", "  "); err != nil {
+		t.Fatal(err)
+	}
+	return buf.String() + "\n"
+}
+
+func TestCLIGolden(t *testing.T) {
+	// runCLI changes the current directory, so find the golden files first
+	goldenDir, err := filepath.Abs(filepath.Join("testdata", "golden"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(b) + "\n"
-}
-
-func filePaths(t *testing.T, v map[string]any) []string {
-	t.Helper()
-	files, _ := v["files"].([]any)
-	var paths []string
-	for _, f := range files {
-		m, _ := f.(map[string]any)
-		p, _ := m["path"].(string)
-		paths = append(paths, p)
-	}
-	return paths
-}
-
-func TestCLI(t *testing.T) {
-	// The golden files are found from the package directory, and runCLI
-	// changes the working directory
-	pkgDir, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := newScenario(t)
+	tf := []string{"--root-marker", "*.tf", "--exclude", "terraform/modules/**", "terraform"}
 	cases := []struct {
 		name string
 		args []string
 	}{
 		{"no_flags", nil},
-		{"dir_argument", []string{"app"}},
-		{"type_added", []string{"--type", "added"}},
-		{"type_modified", []string{"--type", "modified"}},
+		{"root_marker", tf},
+		{"root_marker_deleted", append([]string{"--status", "deleted"}, tf...)},
+		{"root_marker_existing", append([]string{"--status", "added,modified"}, tf...)},
+		{"group_by", []string{"--group-by", "terraform/envs/*"}},
+		{"type_added_modified", []string{"--type", "added", "--type", "modified"}},
 		{"type_deleted", []string{"--type", "deleted"}},
-		{"type_added_and_deleted", []string{"--type", "added", "--type", "deleted"}},
-		{"ignore_dir", []string{"--ignore", "docs"}},
-		{"group_by", []string{"--group-by", "env/*"}},
-		{"dir_exist_true", []string{"--dir-exist", "true"}},
-		{"dir_exist_false", []string{"--dir-exist", "false"}},
-		{"root_marker", []string{"--root-marker", "*.tf"}},
-		{"empty_result", []string{"nonexistent"}},
+		{"exclude", []string{"--exclude", "**/*.md", "--exclude", "terraform"}},
+		{"paths", []string{"app", "lib"}},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
-			r := newScenario(t)
-			out, err := runCLI(t, r, ".", tt.args...)
+			out, _, err := runCLI(t, s.Dir, tt.args...)
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := prettify(t, out)
-			golden := filepath.Join(pkgDir, "testdata", "golden", tt.name+".json")
+			got := indent(t, normalize(t, s, out))
+			golden := filepath.Join(goldenDir, tt.name+".json")
 			if *update {
 				if err := os.MkdirAll(filepath.Dir(golden), 0o755); err != nil {
 					t.Fatal(err)
@@ -190,204 +166,180 @@ func TestCLI(t *testing.T) {
 			}
 			want, err := os.ReadFile(golden)
 			if err != nil {
-				t.Fatalf("%v (create it with -update)", err)
+				t.Fatalf("%v (rewrite the golden files with -update)", err)
 			}
 			if got != string(want) {
-				t.Errorf("output differs from %s\n got:\n%s\nwant:\n%s", golden, got, want)
+				t.Errorf("output differs from %s:\n%s", golden, got)
 			}
 		})
 	}
 }
 
-func TestCLIEmptyResultIsEmptyArrays(t *testing.T) {
-	r := newScenario(t)
-	out, err := runCLI(t, r, ".", "nonexistent")
+// dirsByStatus returns "path=status" for each dir of the output.
+func dirsByStatus(t *testing.T, out string) []string {
+	t.Helper()
+	var v struct {
+		Dirs []struct {
+			Path   string `json:"path"`
+			Status string `json:"status"`
+		} `json:"dirs"`
+	}
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatalf("output is not JSON: %v\n%s", err, out)
+	}
+	got := []string{}
+	for _, d := range v.Dirs {
+		got = append(got, d.Path+"="+d.Status)
+	}
+	return got
+}
+
+func TestCLIDeletedRoots(t *testing.T) {
+	// A root deleted as a whole comes out as deleted, a root that only lost a
+	// subdirectory as modified, and a root added on main after the branch was
+	// cut does not come out at all
+	s := newScenario(t)
+	out, _, err := runCLI(t, s.Dir, "--root-marker", "*.tf", "--exclude", "terraform/modules/**", "terraform")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `{"files":[],"dirs":[]}` + "\n"; out != want {
-		t.Errorf("got %q, want %q", out, want)
-	}
-}
-
-func TestCLIVersion(t *testing.T) {
-	var buf bytes.Buffer
-	if err := run([]string{"--version"}, &buf); err != nil {
-		t.Fatal(err)
-	}
-	if want := Version + " (" + Revision + ")\n"; buf.String() != want {
-		t.Errorf("got %q, want %q", buf.String(), want)
-	}
-}
-
-func TestCLIErrors(t *testing.T) {
-	cases := []struct {
-		name string
-		args []string
-	}{
-		{"unknown flag", []string{"--no-such-flag"}},
-		{"invalid type", []string{"--type", "renamed"}},
-		{"invalid dir-exist", []string{"--dir-exist", "maybe"}},
-	}
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
-			r := newScenario(t)
-			out, err := runCLI(t, r, ".", tt.args...)
-			if err == nil {
-				t.Fatalf("expected an error, got output %q", out)
-			}
-			if out != "" {
-				t.Errorf("expected no output, got %q", out)
-			}
-		})
-	}
-}
-
-// The tests below state the desired behavior and fail today. Each starts with
-// a Skip that names the known bug; remove it when the bug is fixed.
-
-func TestCLIDirArgumentsMatchEither(t *testing.T) {
-	r := newScenario(t)
-	out, err := runCLI(t, r, ".", "foo", "a")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := filePaths(t, decode(t, out))
-	want := []string{"a/x.go", "foo/a.txt"}
-	if !slices.Equal(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-}
-
-func TestCLIDirArgumentMatchesWholeComponents(t *testing.T) {
-	r := newScenario(t)
-	out, err := runCLI(t, r, ".", "foo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := filePaths(t, decode(t, out))
-	want := []string{"foo/a.txt"}
-	if !slices.Equal(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-}
-
-func TestCLIIgnoreMatchesFilePath(t *testing.T) {
-	r := newScenario(t)
-	all, err := runCLI(t, r, ".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var want []string
-	for _, p := range filePaths(t, decode(t, all)) {
-		if !strings.HasSuffix(p, ".tf") {
-			want = append(want, p)
-		}
-	}
-	out, err := runCLI(t, r, ".", "--ignore", "**/*.tf")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := filePaths(t, decode(t, out))
-	if !slices.Equal(got, want) {
-		t.Errorf("got %v, want %v", got, want)
-	}
-}
-
-func TestCLIInvalidIgnorePatternIsError(t *testing.T) {
-	r := newScenario(t)
-	out, err := runCLI(t, r, ".", "--ignore", "[")
-	if err == nil {
-		t.Fatalf("expected an error, got output %q", out)
-	}
-}
-
-func TestCLIInvalidGroupByAndRootMarkerPatternIsError(t *testing.T) {
-	for _, args := range [][]string{{"--group-by", "["}, {"--root-marker", "["}} {
-		r := newScenario(t)
-		out, err := runCLI(t, r, ".", args...)
-		if err == nil {
-			t.Fatalf("%v: expected an error, got output %q", args, out)
-		}
-		if !strings.Contains(err.Error(), args[0]) || !strings.Contains(err.Error(), `"["`) {
-			t.Errorf("%v: error %q should name the flag and the pattern", args, err)
-		}
-	}
-}
-
-func TestCLIRootMarkerAtRepositoryRoot(t *testing.T) {
-	r := gittest.New(t)
-	r.Write(map[string]string{"versions.tf": "# versions\n", "README.md": "readme\n"})
-	r.Commit("initial")
-	r.Push()
-	r.Git("switch", "--quiet", "-c", "feature")
-	r.Write(map[string]string{"app/x.go": "package app\n"})
-	r.Commit("add file")
-
-	out, err := runCLI(t, r, ".", "--root-marker", "*.tf")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dirs, _ := decode(t, out)["dirs"].([]any)
-	if len(dirs) != 1 || dirPath(dirs[0]) != "." {
-		t.Errorf("want one dir with path \".\", got %s", out)
+	want := []string{"terraform/envs/dev=deleted", "terraform/envs/prod=modified", "terraform/envs/qa=added", "terraform/envs/stg=modified"}
+	if got := dirsByStatus(t, out); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("dirs = %q, want %q", got, want)
 	}
 }
 
 func TestCLIFromSubdirectory(t *testing.T) {
-	t.Skip("known bug: running from a subdirectory fails with \"repository does not exist\"")
-	r := newScenario(t)
-	rootOut, err := runCLI(t, r, ".")
+	s := newScenario(t)
+	args := []string{"--root-marker", "*.tf", "terraform"}
+	want, _, err := runCLI(t, s.Dir, args...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := runCLI(t, r, "app")
+	sub := filepath.Join(s.Dir, "terraform", "envs")
+	got, _, err := runCLI(t, sub, args...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := prettify(t, out), prettify(t, rootOut); got != want {
-		t.Errorf("output from a subdirectory differs from the one at the root\n got:\n%s\nwant:\n%s", got, want)
+	if got != want {
+		t.Errorf("from a subdirectory:\n%s\nwant\n%s", got, want)
+	}
+	got, _, err = runCLI(t, t.TempDir(), append([]string{"-C", sub}, args...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Errorf("with -C:\n%s\nwant\n%s", got, want)
 	}
 }
 
-func TestCLIDuplicateTypeListsFilesOnce(t *testing.T) {
-	r := newScenario(t)
-	once, err := runCLI(t, r, ".", "--type", "added")
+func TestCLIBase(t *testing.T) {
+	s := newScenario(t)
+	// --base origin/main compares with main as it is now, so the sandbox
+	// root that main added shows up as deleted
+	out, _, err := runCLI(t, s.Dir, "--base", "origin/main", "--root-marker", "*.tf", "--status", "deleted", "terraform/envs")
 	if err != nil {
 		t.Fatal(err)
 	}
-	twice, err := runCLI(t, r, ".", "--type", "added", "--type", "added")
+	want := []string{"terraform/envs/dev=deleted", "terraform/envs/sandbox=deleted"}
+	if got := dirsByStatus(t, out); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("--base: dirs = %q, want %q", got, want)
+	}
+	// With --merge-base it does not
+	out, _, err = runCLI(t, s.Dir, "--base", "origin/main", "--merge-base", "--root-marker", "*.tf", "--status", "deleted", "terraform/envs")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := prettify(t, twice), prettify(t, once); got != want {
-		t.Errorf("repeated --type changes the output\n got:\n%s\nwant:\n%s", got, want)
+	want = []string{"terraform/envs/dev=deleted"}
+	if got := dirsByStatus(t, out); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("--base --merge-base: dirs = %q, want %q", got, want)
 	}
 }
 
-func TestCLIDirsSortedByPath(t *testing.T) {
-	r := newScenario(t)
-	for _, args := range [][]string{nil, {"--root-marker", "*.tf"}} {
-		out, err := runCLI(t, r, ".", args...)
-		if err != nil {
-			t.Fatal(err)
+func TestCLIOnMain(t *testing.T) {
+	// On main, HEAD is compared with its parent: only what main added
+	s := newScenario(t)
+	s.Git("switch", "--quiet", "main")
+	out, _, err := runCLI(t, s.Dir, "--root-marker", "*.tf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"terraform/envs/sandbox=added"}
+	if got := dirsByStatus(t, out); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("dirs = %q, want %q", got, want)
+	}
+}
+
+func TestCLIEmpty(t *testing.T) {
+	s := newScenario(t)
+	out, _, err := runCLI(t, s.Dir, "--base", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(out, `"files":[],"dirs":[]}`+"\n") {
+		t.Errorf("output = %s", out)
+	}
+}
+
+func TestCLIHelpAndVersion(t *testing.T) {
+	dir := t.TempDir()
+	out, _, err := runCLI(t, dir, "--help")
+	if err != nil {
+		t.Fatalf("--help: %v", err)
+	}
+	for _, s := range []string{"[OPTIONS] [PATH...]", "--base=REV", "--merge-base", "--root-marker=PATTERN", "-C=DIR"} {
+		if !strings.Contains(out, s) {
+			t.Errorf("--help does not mention %q:\n%s", s, out)
 		}
-		dirs, _ := decode(t, out)["dirs"].([]any)
-		var paths []string
-		for _, d := range dirs {
-			paths = append(paths, dirPath(d))
-			m, _ := d.(map[string]any)
-			files, _ := m["files"].([]any)
-			var fps []string
-			for _, f := range files {
-				fps = append(fps, dirPath(f))
-			}
-			if !slices.IsSorted(fps) {
-				t.Errorf("%v: files of %s are not sorted by path: %v", args, dirPath(d), fps)
-			}
+	}
+	out, _, err = runCLI(t, dir, "--version")
+	if err != nil || !strings.HasPrefix(out, Version) {
+		t.Errorf("--version = %q, %v", out, err)
+	}
+}
+
+func TestCLIErrors(t *testing.T) {
+	s := newScenario(t)
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--group-by", "a/*", "--root-marker", "*.tf"}, "cannot be used together"},
+		{[]string{"--type", "added,copied"}, `--type: unknown type "copied"`},
+		{[]string{"--status", "renamed"}, `--status: unknown status "renamed"`},
+		{[]string{"--exclude", "["}, `invalid --exclude pattern "["`},
+		{[]string{"--base-branch", "nope"}, "refs/remotes/origin/nope does not exist"},
+		{[]string{"--base", "nope"}, `"nope" does not resolve to a commit`},
+		{[]string{"--merge-base=origin/main"}, "merge-base"},
+		{[]string{"--dir-exist", "true"}, "unknown flag"},
+	}
+	for _, tt := range cases {
+		_, _, err := runCLI(t, s.Dir, tt.args...)
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%q: error = %v, want it to contain %q", tt.args, err, tt.want)
 		}
-		if !slices.IsSorted(paths) {
-			t.Errorf("%v: dirs are not sorted by path: %v", args, paths)
+	}
+	if _, _, err := runCLI(t, t.TempDir()); err == nil || !strings.Contains(err.Error(), "not in a git repository") {
+		t.Errorf("outside a repository: error = %v", err)
+	}
+}
+
+func TestCLIDebug(t *testing.T) {
+	s := newScenario(t)
+	_, stderr, err := runCLI(t, s.Dir, "--debug")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"comparing with the merge base", "git", "diff-tree"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("--debug output does not contain %q:\n%s", want, stderr)
 		}
+	}
+	_, stderr, err = runCLI(t, s.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stderr != "" {
+		t.Errorf("without --debug, standard error = %q", stderr)
 	}
 }

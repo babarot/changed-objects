@@ -1,0 +1,119 @@
+{
+  "base": "BASE",
+  "head": "HEAD",
+  "files": [
+    {
+      "path": "app/main.go",
+      "type": "modified"
+    },
+    {
+      "path": "docs/guide.md",
+      "type": "modified"
+    },
+    {
+      "path": "docs/new.md",
+      "type": "added"
+    },
+    {
+      "path": "lib/util.go",
+      "type": "renamed",
+      "from": "app/util.go"
+    },
+    {
+      "path": "terraform/envs/prod/main.tf",
+      "type": "modified"
+    },
+    {
+      "path": "terraform/envs/qa/main.tf",
+      "type": "added"
+    },
+    {
+      "path": "terraform/envs/stg/stg.tf",
+      "type": "renamed",
+      "from": "terraform/envs/stg/main.tf"
+    },
+    {
+      "path": "terraform/modules/vpc/main.tf",
+      "type": "modified"
+    }
+  ],
+  "dirs": [
+    {
+      "path": "app",
+      "status": "modified",
+      "files": [
+        {
+          "path": "app/main.go",
+          "type": "modified"
+        }
+      ]
+    },
+    {
+      "path": "docs",
+      "status": "modified",
+      "files": [
+        {
+          "path": "docs/guide.md",
+          "type": "modified"
+        },
+        {
+          "path": "docs/new.md",
+          "type": "added"
+        }
+      ]
+    },
+    {
+      "path": "lib",
+      "status": "added",
+      "files": [
+        {
+          "path": "lib/util.go",
+          "type": "renamed",
+          "from": "app/util.go"
+        }
+      ]
+    },
+    {
+      "path": "terraform/envs/prod",
+      "status": "modified",
+      "files": [
+        {
+          "path": "terraform/envs/prod/main.tf",
+          "type": "modified"
+        }
+      ]
+    },
+    {
+      "path": "terraform/envs/qa",
+      "status": "added",
+      "files": [
+        {
+          "path": "terraform/envs/qa/main.tf",
+          "type": "added"
+        }
+      ]
+    },
+    {
+      "path": "terraform/envs/stg",
+      "status": "modified",
+      "files": [
+        {
+          "path": "terraform/envs/stg/stg.tf",
+          "type": "renamed",
+          "from": "terraform/envs/stg/main.tf"
+        }
+      ]
+    },
+    {
+      "path": "terraform/modules/vpc",
+      "status": "modified",
+      "files": [
+        {
+          "path": "terraform/modules/vpc/main.tf",
+          "type": "modified"
+        }
+      ]
+    }
+  ]
+}
+

@@ -2,18 +2,17 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"os"
-	"path/filepath"
 	"strings"
-	"syscall"
 
-	"github.com/hashicorp/logutils"
 	"github.com/jessevdk/go-flags"
 
-	"github.com/babarot/changed-objects/internal/detect"
+	"github.com/babarot/changed-objects/internal/objects"
+	"github.com/babarot/changed-objects/internal/repo"
 )
 
 var (
@@ -21,138 +20,131 @@ var (
 	Revision = "unset"
 )
 
-type Option struct {
-	Version bool `short:"v" long:"version" description:"Show version"`
+type options struct {
+	Base        string   `long:"base" value-name:"REV" description:"Compare with this commit. Without it, the merge base of origin/<base branch> and the head, or the head's first parent when the head is already on that branch"`
+	MergeBase   bool     `long:"merge-base" description:"Compare with the merge base of --base and the head instead of --base itself"`
+	Head        string   `long:"head" value-name:"REV" description:"The commit to compare (default: HEAD)"`
+	BaseBranch  string   `long:"base-branch" value-name:"NAME" description:"The branch on origin to compare with when --base is not given (default: the branch origin/HEAD points at, or main)"`
+	Types       []string `long:"type" value-name:"TYPE[,TYPE...]" description:"Keep the paths of these types of change: added, modified, deleted, renamed"`
+	Excludes    []string `long:"exclude" value-name:"PATTERN" description:"Drop the paths that match the pattern, or are below a directory that does"`
+	GroupBy     []string `long:"group-by" value-name:"PATTERN" description:"Group the paths into the shallowest directory above them that matches the pattern"`
+	RootMarkers []string `long:"root-marker" value-name:"PATTERN" description:"Group the paths into the nearest directory above them that has a file matching the pattern (e.g. *.tf)"`
+	Statuses    []string `long:"status" value-name:"STATUS[,STATUS...]" description:"Keep the directories with these statuses: added, modified, deleted"`
+	Dir         string   `short:"C" value-name:"DIR" default:"." description:"Run on the repository that contains DIR"`
+	Debug       bool     `long:"debug" description:"Print what is decided and the git commands run to standard error"`
+	Version     bool     `short:"v" long:"version" description:"Show the version"`
 
-	DefaultBranch string   `long:"default-branch" short:"b" description:"Specify default branch name" default:"main"`
-	MergeBase     string   `long:"merge-base" short:"m" description:"Specify a Git reference as good common ancestors as possible for a merge"`
-	Types         []string `long:"type" description:"Specify the type of changed objects" choice:"added" choice:"modified" choice:"deleted"`
-	Ignores       []string `long:"ignore" description:"Specify a pattern to skip when showing changed objects"`
-	GroupBy       []string `long:"group-by" description:"Specify a pattern to make into one group when showing changed objects"`
-	DirExist      string   `long:"dir-exist" description:"Filter objects by state of dir existing" choice:"true" choice:"false" choice:"all" default:"all"`
-	RootMarker    string   `long:"root-marker" description:"Specify a glob pattern of file that marks the root directory (e.g. *.tf)"`
+	Args struct {
+		Paths []string `positional-arg-name:"PATH" description:"Keep the paths that match the pattern, or are below a directory that does"`
+	} `positional-args:"yes"`
 }
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout); err != nil {
-		fmt.Fprintf(os.Stderr, "%v\n", err)
+	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
+		fmt.Fprintf(os.Stderr, "changed-objects: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run(args []string, stdout io.Writer) error {
-	out, err := logOutput()
-	if err != nil {
-		return err
-	}
-
-	if out == nil {
-		out = io.Discard
-	}
-	log.SetOutput(out)
-
-	defer log.Printf("[INFO] finish main function")
-
-	log.Printf("[INFO] Version: %s (%s)", Version, Revision)
-	log.Printf("[INFO] Args: %#v", args)
-
-	var opt Option
+func run(args []string, stdout, stderr io.Writer) error {
+	var opt options
 	p := flags.NewParser(&opt, flags.HelpFlag|flags.PassDoubleDash)
-	args, err = p.ParseArgs(args)
-	if err != nil {
+	p.Usage = "[OPTIONS]" // go-flags appends [PATH...]
+	if _, err := p.ParseArgs(args); err != nil {
+		var fe *flags.Error
+		if errors.As(err, &fe) && fe.Type == flags.ErrHelp {
+			fmt.Fprintln(stdout, fe.Message)
+			return nil
+		}
 		return err
 	}
-
-	switch {
-	case opt.Version:
+	if opt.Version {
 		fmt.Fprintf(stdout, "%s (%s)\n", Version, Revision)
 		return nil
 	}
 
-	wd, err := os.Getwd()
+	level := slog.LevelWarn
+	if opt.Debug {
+		level = slog.LevelDebug
+	}
+	slog.SetDefault(slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: level})))
+	slog.Debug("start", "version", Version, "revision", Revision, "args", args)
+
+	o, err := objectOptions(opt)
 	if err != nil {
 		return err
 	}
 
-	repo, err := filepath.Abs(wd)
+	r, err := repo.Open(opt.Dir)
 	if err != nil {
 		return err
 	}
-	log.Printf("[INFO] git repo: %s", repo)
-
-	d, err := detect.New(repo, args, detect.Option{
-		DefaultBranch: opt.DefaultBranch,
-		MergeBase:     opt.MergeBase,
-		Ignores:       opt.Ignores,
-		GroupBy:       opt.GroupBy,
-		Types:         opt.Types,
-		DirExist:      opt.DirExist,
-		RootMarker:    opt.RootMarker,
+	rg, err := r.ResolveRange(repo.RangeOptions{
+		Base:       opt.Base,
+		MergeBase:  opt.MergeBase,
+		Head:       opt.Head,
+		BaseBranch: opt.BaseBranch,
 	})
 	if err != nil {
 		return err
 	}
-
-	diff, err := d.Run()
+	changes, err := r.Diff(rg)
+	if err != nil {
+		return err
+	}
+	base, err := r.Tree(rg.Base)
+	if err != nil {
+		return err
+	}
+	head, err := r.Tree(rg.Head)
 	if err != nil {
 		return err
 	}
 
-	return json.NewEncoder(stdout).Encode(&diff)
+	res := objects.Build(rg, changes, base, head, o)
+	enc := json.NewEncoder(stdout)
+	enc.SetEscapeHTML(false)
+	return enc.Encode(res)
 }
 
-var ValidLevels = []logutils.LogLevel{"TRACE", "DEBUG", "INFO", "WARN", "ERROR"}
-
-func logOutput() (io.Writer, error) {
-	out := io.Discard
-
-	logLevel := LogLevel()
-	if logLevel == "" {
-		return out, nil
+// objectOptions checks the flags that say what to keep and how to group, and
+// turns them into objects.Options.
+func objectOptions(opt options) (objects.Options, error) {
+	o := objects.Options{
+		Paths:       opt.Args.Paths,
+		Excludes:    opt.Excludes,
+		GroupBy:     opt.GroupBy,
+		RootMarkers: opt.RootMarkers,
 	}
-
-	out = os.Stderr
-	if logPath := os.Getenv("LOG_PATH"); logPath != "" {
-		var err error
-		out, err = os.OpenFile(logPath, syscall.O_CREAT|syscall.O_RDWR|syscall.O_APPEND, 0666)
+	for _, s := range splitList(opt.Types) {
+		t, err := repo.ParseType(s)
 		if err != nil {
-			return out, err
+			return o, fmt.Errorf("--type: %w", err)
 		}
+		o.Types = append(o.Types, t)
 	}
-
-	out = &logutils.LevelFilter{
-		Levels:   ValidLevels,
-		MinLevel: logutils.LogLevel(logLevel),
-		Writer:   out,
+	for _, s := range splitList(opt.Statuses) {
+		st, err := objects.ParseStatus(s)
+		if err != nil {
+			return o, fmt.Errorf("--status: %w", err)
+		}
+		o.Statuses = append(o.Statuses, st)
 	}
-	return out, nil
+	if err := o.Validate(); err != nil {
+		return o, err
+	}
+	return o, nil
 }
 
-// LogLevel returns the current log level string based the environment vars
-func LogLevel() string {
-	envLevel := os.Getenv("LOG")
-	if envLevel == "" {
-		return ""
-	}
-
-	logLevel := "TRACE"
-	if isValidLogLevel(envLevel) {
-		// allow following for better ux: info, Info or INFO
-		logLevel = strings.ToUpper(envLevel)
-	} else {
-		log.Printf("[WARN] Invalid log level: %q. Defaulting to level: TRACE. Valid levels are: %+v",
-			envLevel, ValidLevels)
-	}
-
-	return logLevel
-}
-
-func isValidLogLevel(level string) bool {
-	for _, l := range ValidLevels {
-		if strings.ToUpper(level) == string(l) {
-			return true
+// splitList splits values given by repeating a flag, by commas or both.
+func splitList(values []string) []string {
+	var out []string
+	for _, v := range values {
+		for s := range strings.SplitSeq(v, ",") {
+			if s = strings.TrimSpace(s); s != "" {
+				out = append(out, s)
+			}
 		}
 	}
-
-	return false
+	return out
 }

@@ -1,198 +1,93 @@
 {
-  "dirs": [
-    {
-      "exist": true,
-      "files": [
-        {
-          "name": "main.tf",
-          "parent_dir": {
-            "exist": true,
-            "path": "env/dev/app"
-          },
-          "path": "env/dev/app/main.tf",
-          "type": "added"
-        }
-      ],
-      "path": "env/dev/app"
-    },
-    {
-      "exist": true,
-      "files": [
-        {
-          "name": "settings.md",
-          "parent_dir": {
-            "exist": true,
-            "path": "env/prod/app/conf"
-          },
-          "path": "env/prod/app/conf/settings.md",
-          "type": "added"
-        },
-        {
-          "name": "extra.tf",
-          "parent_dir": {
-            "exist": true,
-            "path": "env/prod/app"
-          },
-          "path": "env/prod/app/extra.tf",
-          "type": "added"
-        },
-        {
-          "name": "main.tf",
-          "parent_dir": {
-            "exist": true,
-            "path": "env/prod/app"
-          },
-          "path": "env/prod/app/main.tf",
-          "type": "modified"
-        }
-      ],
-      "path": "env/prod/app"
-    }
-  ],
+  "base": "BASE",
+  "head": "HEAD",
   "files": [
     {
-      "name": "README.md",
-      "parent_dir": {
-        "exist": true,
-        "path": "."
-      },
-      "path": "README.md",
-      "type": "modified"
-    },
-    {
-      "name": "x.go",
-      "parent_dir": {
-        "exist": true,
-        "path": "a"
-      },
-      "path": "a/x.go",
-      "type": "added"
-    },
-    {
-      "name": "main.go",
-      "parent_dir": {
-        "exist": true,
-        "path": "app"
-      },
-      "path": "app/main.go",
-      "type": "modified"
-    },
-    {
-      "name": "new.go",
-      "parent_dir": {
-        "exist": true,
-        "path": "app"
-      },
-      "path": "app/new.go",
-      "type": "added"
-    },
-    {
-      "name": "util.go",
-      "parent_dir": {
-        "exist": true,
-        "path": "app"
-      },
-      "path": "app/util.go",
+      "path": "terraform/envs/dev/main.tf",
       "type": "deleted"
     },
     {
-      "name": "guide.md",
-      "parent_dir": {
-        "exist": true,
-        "path": "docs"
-      },
-      "path": "docs/guide.md",
+      "path": "terraform/envs/dev/vars.tf",
+      "type": "deleted"
+    },
+    {
+      "path": "terraform/envs/prod/files/a.json",
+      "type": "deleted"
+    },
+    {
+      "path": "terraform/envs/prod/main.tf",
       "type": "modified"
     },
     {
-      "name": "new.md",
-      "parent_dir": {
-        "exist": true,
-        "path": "docs"
-      },
-      "path": "docs/new.md",
+      "path": "terraform/envs/qa/main.tf",
       "type": "added"
     },
     {
-      "name": "old.md",
-      "parent_dir": {
-        "exist": true,
-        "path": "docs"
-      },
-      "path": "docs/old.md",
-      "type": "deleted"
+      "path": "terraform/envs/stg/main.tf",
+      "type": "renamed",
+      "to": "terraform/envs/stg/stg.tf"
     },
     {
-      "name": "main.tf",
-      "parent_dir": {
-        "exist": true,
-        "path": "env/dev/app"
-      },
-      "path": "env/dev/app/main.tf",
-      "type": "added"
+      "path": "terraform/envs/stg/stg.tf",
+      "type": "renamed",
+      "from": "terraform/envs/stg/main.tf"
+    }
+  ],
+  "dirs": [
+    {
+      "path": "terraform/envs/dev",
+      "status": "deleted",
+      "files": [
+        {
+          "path": "terraform/envs/dev/main.tf",
+          "type": "deleted"
+        },
+        {
+          "path": "terraform/envs/dev/vars.tf",
+          "type": "deleted"
+        }
+      ]
     },
     {
-      "name": "settings.md",
-      "parent_dir": {
-        "exist": true,
-        "path": "env/prod/app/conf"
-      },
-      "path": "env/prod/app/conf/settings.md",
-      "type": "added"
+      "path": "terraform/envs/prod",
+      "status": "modified",
+      "files": [
+        {
+          "path": "terraform/envs/prod/files/a.json",
+          "type": "deleted"
+        },
+        {
+          "path": "terraform/envs/prod/main.tf",
+          "type": "modified"
+        }
+      ]
     },
     {
-      "name": "extra.tf",
-      "parent_dir": {
-        "exist": true,
-        "path": "env/prod/app"
-      },
-      "path": "env/prod/app/extra.tf",
-      "type": "added"
+      "path": "terraform/envs/qa",
+      "status": "added",
+      "files": [
+        {
+          "path": "terraform/envs/qa/main.tf",
+          "type": "added"
+        }
+      ]
     },
     {
-      "name": "main.tf",
-      "parent_dir": {
-        "exist": true,
-        "path": "env/prod/app"
-      },
-      "path": "env/prod/app/main.tf",
-      "type": "modified"
-    },
-    {
-      "name": "a.txt",
-      "parent_dir": {
-        "exist": true,
-        "path": "foo"
-      },
-      "path": "foo/a.txt",
-      "type": "added"
-    },
-    {
-      "name": "b.txt",
-      "parent_dir": {
-        "exist": true,
-        "path": "foobar"
-      },
-      "path": "foobar/b.txt",
-      "type": "added"
-    },
-    {
-      "name": "a.go",
-      "parent_dir": {
-        "exist": false,
-        "path": "legacy"
-      },
-      "path": "legacy/a.go",
-      "type": "deleted"
-    },
-    {
-      "name": "b.go",
-      "parent_dir": {
-        "exist": false,
-        "path": "legacy"
-      },
-      "path": "legacy/b.go",
-      "type": "deleted"
+      "path": "terraform/envs/stg",
+      "status": "modified",
+      "files": [
+        {
+          "path": "terraform/envs/stg/main.tf",
+          "type": "renamed",
+          "to": "terraform/envs/stg/stg.tf"
+        },
+        {
+          "path": "terraform/envs/stg/stg.tf",
+          "type": "renamed",
+          "from": "terraform/envs/stg/main.tf"
+        }
+      ]
     }
   ]
 }
+
