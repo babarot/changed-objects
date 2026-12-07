@@ -27,12 +27,13 @@ type Change struct {
 
 // repoOperator abstracts repository operations for testability.
 type repoOperator interface {
-	getCurrentBranch() (string, error)
 	currentCommit() (*object.Commit, error)
 	previousCommit() (*object.Commit, error)
 	remoteCommit(name string) (*object.Commit, error)
 	mergeBaseCommit(baseRev, commitRev string) (*object.Commit, error)
 	getDefaultBranch() (string, error)
+	// headBranchName returns the short name of the branch HEAD points at, or ""
+	// when HEAD is detached.
 	headBranchName() (string, error)
 	getChanges(from, to *object.Commit) ([]Change, error)
 }
@@ -47,7 +48,7 @@ func Open(cfg Config) ([]Change, error) {
 }
 
 func resolveChanges(defaultBranch, mergeBase string, r repoOperator) ([]Change, error) {
-	currentBranch, err := r.getCurrentBranch()
+	currentBranch, err := r.headBranchName()
 	if err != nil {
 		return []Change{}, err
 	}
@@ -75,7 +76,7 @@ func resolveChanges(defaultBranch, mergeBase string, r repoOperator) ([]Change, 
 	if base == nil {
 		db, err := r.getDefaultBranch()
 		if err != nil {
-			return []Change{}, fmt.Errorf("%w: default branch %s is not wrong", err, defaultBranch)
+			return []Change{}, fmt.Errorf("neither refs/remotes/origin/%s nor refs/remotes/origin/HEAD exists (%w): fetch the default branch or pass --default-branch", defaultBranch, err)
 		}
 		log.Printf("[DEBUG] base is nil. So get remote commit from %q", db)
 		remote, err := r.remoteCommit(db)
@@ -85,13 +86,13 @@ func resolveChanges(defaultBranch, mergeBase string, r repoOperator) ([]Change, 
 		base = remote
 	}
 
+	if base == nil {
+		return []Change{}, fmt.Errorf("cannot find a base commit to compare with: refs/remotes/origin/%s and the ref origin/HEAD points at do not resolve to a commit: fetch the default branch or pass --default-branch", defaultBranch)
+	}
+
 	if len(mergeBase) > 0 {
 		log.Printf("[DEBUG] Comparing with merge-base")
-		currentBranch, err := r.headBranchName()
-		if err != nil {
-			return []Change{}, err
-		}
-		mb, err := r.mergeBaseCommit(mergeBase, currentBranch)
+		mb, err := r.mergeBaseCommit(mergeBase, "HEAD")
 		if err != nil {
 			return []Change{}, err
 		}
@@ -109,34 +110,6 @@ func resolveChanges(defaultBranch, mergeBase string, r repoOperator) ([]Change, 
 	return r.getChanges(base, current)
 }
 
-// https://github.com/src-d/go-git/issues/1030
-func (c Config) getCurrentBranch() (string, error) {
-	branchRefs, err := c.repo.Branches()
-	if err != nil {
-		return "", err
-	}
-
-	headRef, err := c.repo.Head()
-	if err != nil {
-		return "", err
-	}
-
-	var currentBranchName string
-	err = branchRefs.ForEach(func(branchRef *plumbing.Reference) error {
-		if branchRef.Hash() == headRef.Hash() {
-			currentBranchName = branchRef.Name().Short()
-			return nil
-		}
-
-		return nil
-	})
-	if err != nil {
-		return "", err
-	}
-
-	return currentBranchName, nil
-}
-
 func (c Config) currentCommit() (*object.Commit, error) {
 	ref, err := c.repo.Head()
 	if err != nil {
@@ -148,12 +121,14 @@ func (c Config) currentCommit() (*object.Commit, error) {
 }
 
 func (c Config) previousCommit() (*object.Commit, error) {
-	hash, err := c.repo.ResolveRevision("HEAD^")
+	head, err := c.currentCommit()
 	if err != nil {
 		return nil, err
 	}
-
-	return c.repo.CommitObject(*hash)
+	if head.NumParents() == 0 {
+		return nil, fmt.Errorf("HEAD (%s) has no parent commit to compare with", head.Hash.String()[:7])
+	}
+	return head.Parent(0)
 }
 
 func (c Config) remoteCommit(name string) (*object.Commit, error) {
@@ -293,12 +268,17 @@ func (c Config) getChanges(from, to *object.Commit) ([]Change, error) {
 	return cs, nil
 }
 
+// headBranchName returns the short branch name when HEAD is a symbolic ref to
+// refs/heads/<branch>, and "" when HEAD is detached.
 func (c Config) headBranchName() (string, error) {
-	h, err := c.repo.Head()
+	ref, err := c.repo.Reference(plumbing.HEAD, false)
 	if err != nil {
 		return "", err
 	}
-	return h.Name().Short(), nil
+	if ref.Type() != plumbing.SymbolicReference || !ref.Target().IsBranch() {
+		return "", nil
+	}
+	return ref.Target().Short(), nil
 }
 
 func (c Config) getDefaultBranch() (string, error) {
