@@ -1,5 +1,12 @@
 # Changelog
 
+## [v1.0.0](https://github.com/babarot/changed-objects/compare/v0.3.14...v1.0.0) - 2026-12-07
+### Breaking Changes
+- Switch the CLI to the new range, output and flags by @babarot in https://github.com/babarot/changed-objects/pull/49
+### Refactorings
+- Add internal/repo, which reads ranges, changes and trees with git by @babarot in https://github.com/babarot/changed-objects/pull/46
+- Add internal/objects, which groups changed paths into directories by @babarot in https://github.com/babarot/changed-objects/pull/48
+
 ## [v0.3.14](https://github.com/babarot/changed-objects/compare/v0.3.13...v0.3.14) - 2026-12-07
 ### Bug fixes
 - Fix the current branch being taken for main by @babarot in https://github.com/babarot/changed-objects/pull/42
