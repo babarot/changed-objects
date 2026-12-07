@@ -97,9 +97,9 @@ func decode(t *testing.T, out string) map[string]any {
 
 // sortDirs sorts the dirs by path. Their order comes from map iteration, so it
 // differs from run to run. The files in each dir keep their order.
-// sortDirs sorts dirs by path, and the files of each dir by path: both come
-// from map iteration today (with --root-marker, several parent directories
-// fold into one dir in no fixed order)
+// sortDirs sorts dirs by path, and the files of each dir by path. The CLI
+// sorts both itself (TestCLIDirsSortedByPath checks it); sorting here keeps
+// the golden comparison about content
 func sortDirs(v map[string]any) {
 	dirs, ok := v["dirs"].([]any)
 	if !ok {
@@ -316,7 +316,6 @@ func TestCLIInvalidGroupByAndRootMarkerPatternIsError(t *testing.T) {
 }
 
 func TestCLIRootMarkerAtRepositoryRoot(t *testing.T) {
-	t.Skip("known bug: --root-marker never searches the repository root")
 	r := gittest.New(t)
 	r.Write(map[string]string{"versions.tf": "# versions\n", "README.md": "readme\n"})
 	r.Commit("initial")
@@ -367,7 +366,6 @@ func TestCLIDuplicateTypeListsFilesOnce(t *testing.T) {
 }
 
 func TestCLIDirsSortedByPath(t *testing.T) {
-	t.Skip("known bug: dirs and the files of a dir come from map iteration, so their order changes from run to run")
 	r := newScenario(t)
 	for _, args := range [][]string{nil, {"--root-marker", "*.tf"}} {
 		out, err := runCLI(t, r, ".", args...)
