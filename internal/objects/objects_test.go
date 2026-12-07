@@ -222,6 +222,12 @@ func TestGroupBy(t *testing.T) {
 		t.Errorf("files keeps every change: got %d", len(r.Files))
 	}
 
+	// Two nested directories match: the shallowest wins
+	r = build(t, []repo.Change{modified("svc/a/svc/b/x.txt")}, []string{"svc/a/svc/b/x.txt"}, []string{"svc/a/svc/b/x.txt"}, Options{GroupBy: []string{"**/svc/*"}})
+	if got, want := dirs(r), []string{"svc/a=modified:svc/a/svc/b/x.txt"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("nested: dirs = %q, want %q", got, want)
+	}
+
 	// "*" would match the root too, which is not a candidate
 	r = build(t, []repo.Change{modified("top.txt"), modified("a/b/c.txt")}, []string{"top.txt", "a/b/c.txt"}, []string{"top.txt", "a/b/c.txt"}, Options{GroupBy: []string{"*"}})
 	if got, want := dirs(r), []string{"a=modified:a/b/c.txt"}; !reflect.DeepEqual(got, want) {
