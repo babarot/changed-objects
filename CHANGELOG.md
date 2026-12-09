@@ -1,5 +1,7 @@
 # Changelog
 
+## [v0.4.1](https://github.com/babarot/changed-objects/compare/v0.4.0...v0.4.1) - 2026-12-09
+
 ## [v0.4.0](https://github.com/babarot/changed-objects/compare/v0.3.14...v0.4.0) - 2026-12-07
 ### Breaking Changes
 - Switch the CLI to the new range, output and flags by @babarot in https://github.com/babarot/changed-objects/pull/49
